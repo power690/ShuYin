@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -26,9 +27,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Button
@@ -39,7 +41,6 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,10 +57,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -99,15 +100,21 @@ private fun MineIconTone.toneContentColor(): Color = when (this) {
 }
 
 @Composable
+private fun mineCardContainerColor(): Color = lerp(
+    MaterialTheme.colorScheme.surfaceContainerHighest,
+    MaterialTheme.colorScheme.secondaryContainer,
+    0.25f
+)
+
+@Composable
 private fun MineEntryCard(
     icon: ImageVector,
     tone: MineIconTone,
     title: String,
-    iconSize: Dp,
-    titleStyle: TextStyle,
     valueText: String? = null,
     modifier: Modifier = Modifier,
-    valueBaseFontSize: Float = 16f,
+    titleFontSize: TextUnit = 16.sp,
+    titleColor: Color? = null,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -117,7 +124,6 @@ private fun MineEntryCard(
         animationSpec = spring(dampingRatio = 0.65f, stiffness = 900f),
         label = "mineEntryCardScale"
     )
-    var valueFontSize by remember(valueText) { mutableFloatStateOf(valueBaseFontSize) }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -126,48 +132,50 @@ private fun MineEntryCard(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(24.dp))
-            .background(tone.toneContainerColor())
+            .clip(RoundedCornerShape(20.dp))
+            .background(mineCardContainerColor())
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
                 onClick = onClick
             )
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tone.toneContentColor(),
-            modifier = Modifier.size(iconSize)
-        )
-        Spacer(Modifier.width(10.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(tone.toneContainerColor()),
+            contentAlignment = Alignment.Center
         ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tone.toneContentColor(),
+                modifier = Modifier.size(28.dp)
+            )
+        }
+        Spacer(Modifier.width(16.dp))
+        Column {
             Text(
                 text = title,
-                style = titleStyle,
-                color = tone.toneContentColor().copy(alpha = 0.72f),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = titleFontSize),
+                color = titleColor ?: tone.toneContentColor().copy(alpha = 0.72f),
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (valueText != null) {
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = valueText,
-                    fontSize = valueFontSize.sp,
+                    style = MaterialTheme.typography.titleMedium,
                     color = tone.toneContentColor(),
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false,
-                    onTextLayout = { result ->
-                        if (result.hasVisualOverflow) {
-                            valueFontSize = (valueFontSize - 0.5f).coerceAtLeast(12f)
-                        }
-                    }
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -192,72 +200,88 @@ private fun MineProfileCard(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(32.dp))
-            .background(MineIconTone.SECONDARY.toneContainerColor())
+            .clip(RoundedCornerShape(28.dp))
+            .background(mineCardContainerColor())
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
                 onClick = onClick
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
-            shape = CircleShape,
-            color = Color.Transparent,
-            modifier = Modifier.size(60.dp)
-        ) {
+        val av = avatarUri
+        if (av != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(av)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = Strings.get("mine_avatar"),
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop
+            )
+        } else {
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
-                val av = avatarUri
-                if (av != null) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data(av)
-                            .crossfade(true)
-                            .build(),
-                        contentDescription = Strings.get("mine_avatar"),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.Person,
-                        contentDescription = Strings.get("mine_avatar"),
-                        tint = MineIconTone.SECONDARY.toneContentColor(),
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = Strings.get("mine_avatar"),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(36.dp)
+                )
             }
         }
-        Spacer(Modifier.size(14.dp))
+        Spacer(Modifier.width(16.dp))
         Column {
             Text(
                 text = userName,
                 style = MaterialTheme.typography.titleLarge,
-                color = MineIconTone.SECONDARY.toneContentColor(),
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = when (userLevel) {
-                    UserProfileRepository.UserLevel.NORMAL -> Strings.get("user_level_normal")
-                    UserProfileRepository.UserLevel.ADVANCED -> Strings.get("user_level_advanced")
-                    UserProfileRepository.UserLevel.SUPREME -> Strings.get("user_level_supreme")
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MineIconTone.SECONDARY.toneContentColor().copy(alpha = 0.72f),
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onLevelClick
-                )
+                modifier = Modifier.padding(start = 4.dp)
             )
+            Spacer(Modifier.height(4.dp))
+            val levelLabel = when (userLevel) {
+                UserProfileRepository.UserLevel.NORMAL -> Strings.get("user_level_normal")
+                UserProfileRepository.UserLevel.ADVANCED -> Strings.get("user_level_advanced")
+                UserProfileRepository.UserLevel.SUPREME -> Strings.get("user_level_supreme")
+            }
+            Row(
+                modifier = Modifier
+                    .offset(x = (-6).dp)
+                    .height(28.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(),
+                        onClick = onLevelClick
+                    )
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = levelLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }
@@ -316,7 +340,7 @@ fun MineScreen(
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+            modifier = Modifier.padding(start = 20.dp, top = 12.dp, end = 16.dp, bottom = 12.dp)
         )
 
         MineProfileCard(
@@ -335,26 +359,23 @@ fun MineScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             MineEntryCard(
-                icon = Icons.Outlined.FavoriteBorder,
+                icon = Icons.Rounded.Favorite,
                 tone = MineIconTone.ERROR,
                 title = Strings.get("favorite"),
-                iconSize = 28.dp,
-                titleStyle = MaterialTheme.typography.labelMedium,
                 valueText = Strings.get("library_song_count", favoriteCount),
-                valueBaseFontSize = 16f,
                 modifier = Modifier.weight(1f),
+                titleFontSize = 16.sp,
                 onClick = { onOpenFavorite() }
             )
             MineEntryCard(
-                icon = Icons.Outlined.Settings,
+                icon = Icons.Rounded.Settings,
                 tone = MineIconTone.SECONDARY,
                 title = Strings.get("settings_title"),
-                iconSize = 28.dp,
-                titleStyle = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
+                titleColor = MaterialTheme.colorScheme.secondary,
                 onClick = { onOpenSettings() }
             )
         }

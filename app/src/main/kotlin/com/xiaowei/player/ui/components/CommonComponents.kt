@@ -89,6 +89,7 @@ fun AlbumCover(
     modifier: Modifier = Modifier,
     cornerRadius: Int = 12,
     coverSizePx: Int = 128,
+    circle: Boolean = false,
 
     filePath: String? = null
 ) {
@@ -120,7 +121,7 @@ fun AlbumCover(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(cornerRadius.dp))
+            .clip(if (circle) CircleShape else RoundedCornerShape(cornerRadius.dp))
             .background(
                 Brush.verticalGradient(
                     listOf(

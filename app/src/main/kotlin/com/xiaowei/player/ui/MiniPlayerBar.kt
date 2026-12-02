@@ -326,12 +326,12 @@ private fun MiniPlayerContent(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, top = 13.dp, bottom = 13.dp),
+            .padding(start = 14.dp, end = 12.dp, top = 13.dp, bottom = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         AlbumCover(
             modifier = Modifier.size(40.dp),
-            cornerRadius = 7,
+            circle = true,
             filePath = song.data
         )
         Spacer(Modifier.width(12.dp))
@@ -389,7 +389,7 @@ private fun Md3MiniPlayerContent(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         AlbumCover(

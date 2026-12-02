@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -240,7 +239,7 @@ fun ClassicPlayerScreen(
         } catch (_: Exception) { }
     }
 
-    androidx.compose.runtime.DisposableEffect(Unit) {
+    androidx.compose.runtime.DisposableEffect(orientationConfiguration.smallestScreenWidthDp) {
         val orientationActivity = statusBarView.context as? android.app.Activity
         val resolver = context.contentResolver
         fun applyOrientation() {
@@ -338,25 +337,6 @@ fun ClassicPlayerScreen(
     }
 
     CompositionLocalProvider(LocalDensity provides scaledDensity) {
-        val physicalSquare = with(scaledDensity) {
-            val maxPx = if (android.os.Build.VERSION.SDK_INT >= 30) {
-                val wm = context.getSystemService(android.view.WindowManager::class.java)
-                val b = wm.maximumWindowMetrics.bounds
-                maxOf(b.width(), b.height())
-            } else {
-                val realDm = android.util.DisplayMetrics()
-                val wm = context.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager
-                @Suppress("DEPRECATION")
-                wm.defaultDisplay?.getRealMetrics(realDm)
-                if (realDm.widthPixels > 0 && realDm.heightPixels > 0) {
-                    maxOf(realDm.widthPixels, realDm.heightPixels)
-                } else {
-                    val dm = context.resources.displayMetrics
-                    maxOf(dm.widthPixels, dm.heightPixels)
-                }
-            }
-            maxPx.toDp()
-        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -406,8 +386,7 @@ fun ClassicPlayerScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .requiredSize(physicalSquare)
-                    .align(Alignment.Center)
+                    .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
                             listOf(
@@ -419,8 +398,7 @@ fun ClassicPlayerScreen(
             )
             Box(
                 modifier = Modifier
-                    .requiredSize(physicalSquare)
-                    .align(Alignment.Center)
+                    .fillMaxSize()
             ) {
                 if (blurVisible) {
                     ClassicBlurredBackground(filePath = song.data)
@@ -428,8 +406,7 @@ fun ClassicPlayerScreen(
             }
             Box(
                 modifier = Modifier
-                    .requiredSize(physicalSquare)
-                    .align(Alignment.Center)
+                    .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
                             listOf(

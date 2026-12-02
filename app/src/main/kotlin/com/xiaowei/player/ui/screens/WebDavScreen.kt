@@ -2,6 +2,7 @@ package com.xiaowei.player.ui.screens
 
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
@@ -41,6 +42,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,15 +51,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
 import com.xiaowei.player.data.WebDavAccount
 import com.xiaowei.player.data.WebDavPrefs
@@ -67,6 +72,19 @@ import com.xiaowei.player.ui.components.M3ExpressiveSwitch
 @Composable
 fun WebDavScreen(
     onBack: () -> Unit,
+    onWebDavChanged: (Boolean) -> Unit = {}
+) {
+    DetailScaffold(
+        title = Strings.get("webdav_title"),
+        onBack = onBack
+    ) {
+        WebDavContent(onWebDavChanged = onWebDavChanged)
+    }
+}
+
+@Composable
+fun WebDavContent(
+    modifier: Modifier = Modifier,
     onWebDavChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -97,11 +115,7 @@ fun WebDavScreen(
             ) != PackageManager.PERMISSION_GRANTED
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-    DetailScaffold(
-        title = Strings.get("webdav_title"),
-        onBack = onBack
-    ) {
+    Column(modifier = modifier.fillMaxWidth()) {
         for (account in accounts) {
             val isSelfActive = activeId == account.id
             val anyActive = activeId != null
@@ -205,7 +219,6 @@ fun WebDavScreen(
                 }
             }
         )
-    }
     }
 }
 
@@ -369,6 +382,7 @@ private fun WebDavAddDialog(
     var password by remember(initial) { mutableStateOf(initial?.password ?: "") }
     var path by remember(initial) { mutableStateOf(initial?.path ?: "") }
     var passwordVisible by remember(initial) { mutableStateOf(false) }
+    var passwordFocused by remember { mutableStateOf(false) }
 
     val allFilled = name.isNotBlank() && url.isNotBlank() && username.isNotBlank() &&
         password.isNotBlank()
@@ -381,6 +395,7 @@ private fun WebDavAddDialog(
             usePlatformDefaultWidth = false
         )
     ) {
+        SecureFlag(active = passwordFocused)
         Surface(
             modifier = Modifier
                 .padding(horizontal = 36.dp)
@@ -439,7 +454,8 @@ private fun WebDavAddDialog(
                     placeholder = Strings.get("webdav_password_hint"),
                     isPassword = true,
                     passwordVisible = passwordVisible,
-                    onTogglePasswordVisibility = { passwordVisible = !passwordVisible }
+                    onTogglePasswordVisibility = { passwordVisible = !passwordVisible },
+                    onFocusedChange = { passwordFocused = it }
                 )
 
                 Spacer(Modifier.height(10.dp))
@@ -485,6 +501,21 @@ private fun WebDavAddDialog(
 }
 
 @Composable
+private fun SecureFlag(active: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, active) {
+        val window = (view.parent as? DialogWindowProvider)?.window
+        if (window != null) {
+            if (active) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+}
+
+@Composable
 private fun WebDavTextField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -492,12 +523,15 @@ private fun WebDavTextField(
     placeholder: String,
     isPassword: Boolean = false,
     passwordVisible: Boolean = false,
-    onTogglePasswordVisibility: (() -> Unit)? = null
+    onTogglePasswordVisibility: (() -> Unit)? = null,
+    onFocusedChange: (Boolean) -> Unit = {}
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { onFocusedChange(it.isFocused) },
         label = {
             Text(
                 text = label,

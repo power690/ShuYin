@@ -154,7 +154,8 @@ fun ShuYinApp(
     var backgroundDetail by remember { mutableStateOf<Detail>(Detail.None) }
     var detailBackStack by remember { mutableStateOf<List<Detail>>(emptyList()) }
     var detailNavDir by remember { mutableStateOf(0) }
-    var playerExpanded by rememberSaveable { mutableStateOf(false) }
+    val playerExpandedState = rememberSaveable { mutableStateOf(false) }
+    var playerExpanded by playerExpandedState
     var lastSong by remember { mutableStateOf<com.xiaowei.player.data.Song?>(null) }
 
     val enterProgress = remember { Animatable(0f) }
@@ -162,6 +163,9 @@ fun ShuYinApp(
     val playerBackProgress = remember { Animatable(0f) }
 
     var predictiveDragActive by remember { mutableStateOf(false) }
+
+    var backSettling by remember { mutableStateOf(false) }
+    var wasPlayerExpanded by remember { mutableStateOf(false) }
 
     val supportsBlur = remember { supportsHardwareBlur }
 
@@ -186,7 +190,12 @@ fun ShuYinApp(
         }
     }
     fun popDetail() {
-        if (detail == Detail.None) return
+        if (detail == Detail.None) {
+            if (displayedDetail != Detail.None || backgroundDetail != Detail.None) {
+                detailNonce++
+            }
+            return
+        }
         if (detailBackStack.isNotEmpty()) {
             detail = detailBackStack.last()
             detailBackStack = detailBackStack.dropLast(1)
@@ -211,6 +220,9 @@ fun ShuYinApp(
                 enterProgress.animateTo(1f, stackSceneSpringSpec())
             } else if (previous == target) {
 
+                if (backgroundDetail != Detail.None) {
+                    backgroundDetail = Detail.None
+                }
                 enterProgress.animateTo(1f, stackSceneSpringSpec())
             } else if (detailNavDir == -1) {
 
@@ -247,6 +259,9 @@ fun ShuYinApp(
             displayedDetail = Detail.None
             backgroundDetail = Detail.None
 
+            enterProgress.snapTo(0f)
+        } else {
+            backgroundDetail = Detail.None
             enterProgress.snapTo(0f)
         }
 
@@ -304,17 +319,28 @@ fun ShuYinApp(
         } else {
             playerEnterProgress.animateTo(0f, stackSceneSpringSpec())
         }
-        if (!playerExpanded) {
-            delay(350)
-            try {
-                val window = (currentView.context as? android.app.Activity)?.window
-                if (window != null) {
-                    androidx.core.view.WindowCompat.getInsetsController(window, currentView)
-                        .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-                }
-            } catch (_: Exception) {
-            }
+    }
+
+    LaunchedEffect(playerExpanded) {
+        if (playerExpanded) {
+            wasPlayerExpanded = true
+            backSettling = false
+            return@LaunchedEffect
         }
+        if (wasPlayerExpanded) {
+            backSettling = true
+        }
+        delay(600)
+        try {
+            val window = (currentView.context as? android.app.Activity)?.window
+            if (window != null) {
+                androidx.core.view.WindowCompat.getInsetsController(window, currentView)
+                    .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
+        } catch (_: Exception) {
+        }
+        delay(150)
+        backSettling = false
     }
 
     val customPathPrefs = remember { com.xiaowei.player.data.CustomPathPrefs.get(context) }
@@ -429,19 +455,25 @@ fun ShuYinApp(
                 }
             } catch (e: CancellationException) {
                 predictiveDragActive = false
+                val stillExpanded = playerExpandedState.value
                 backScope.launch {
                     playerBackProgress.animateTo(0f, stackSceneSpringSpec())
                 }
                 backScope.launch {
-                    playerEnterProgress.animateTo(1f, stackSceneSpringSpec())
+                    playerEnterProgress.animateTo(
+                        if (stillExpanded) 1f else 0f,
+                        stackSceneSpringSpec()
+                    )
                 }
+                throw e
             }
         }
         PredictiveBackHandler(enabled = !playerExpanded && inDetail) { progress ->
             predictiveDragActive = true
             val restoreBg = detailBackStack.isNotEmpty() && backgroundDetail == Detail.None
+            val restoreBgTarget = if (restoreBg) detailBackStack.last() else Detail.None
             if (restoreBg) {
-                backgroundDetail = detailBackStack.last()
+                backgroundDetail = restoreBgTarget
             }
             try {
                 progress.collect { event ->
@@ -451,12 +483,11 @@ fun ShuYinApp(
                 popDetail()
             } catch (e: CancellationException) {
                 predictiveDragActive = false
-                backScope.launch {
-                    enterProgress.animateTo(1f, stackSceneSpringSpec())
-                    if (restoreBg) {
-                        backgroundDetail = Detail.None
-                    }
+                if (restoreBg && backgroundDetail == restoreBgTarget) {
+                    backgroundDetail = Detail.None
                 }
+                detailNonce++
+                throw e
             }
         }
     } else {
@@ -482,6 +513,8 @@ fun ShuYinApp(
                 backPressedOnce = false
             }
         }
+    }
+    BackHandler(enabled = !playerExpanded && backSettling) {
     }
 
     Scaffold(

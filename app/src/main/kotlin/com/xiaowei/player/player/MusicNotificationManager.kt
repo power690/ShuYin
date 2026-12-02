@@ -211,7 +211,7 @@ class MusicNotificationManager(
         }
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(R.drawable.ic_stat_hamster)
             .setContentTitle(title)
             .setContentText(artist)
             .setSubText(timeText)

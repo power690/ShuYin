@@ -464,7 +464,7 @@ class PlaybackService : Service() {
 
     private fun buildPlaceholderNotification(): Notification {
         return NotificationCompat.Builder(this, MusicNotificationManager.CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(com.xiaowei.player.R.drawable.ic_stat_hamster)
             .setContentTitle(com.xiaowei.player.i18n.Strings.get("app_name"))
             .setContentText(com.xiaowei.player.i18n.Strings.get("notification_preparing"))
             .setPriority(NotificationCompat.PRIORITY_LOW)

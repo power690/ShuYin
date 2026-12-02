@@ -522,7 +522,8 @@ class MusicPlayerManager(
         if (playlist.isEmpty()) return
         val current = _state.value.currentIndex
         if (current < 0) return
-        val nextIndex = if (current + 1 < playlist.size) current + 1 else 0
+        val nextIndex = if (_state.value.playMode == PlayMode.SHUFFLE) nextShuffleIndex()
+            else if (current + 1 < playlist.size) current + 1 else 0
         playAtIndexInternal(nextIndex)
     }
 
@@ -530,7 +531,8 @@ class MusicPlayerManager(
         if (playlist.isEmpty()) return
         val current = _state.value.currentIndex
         if (current < 0) return
-        val prevIndex = if (current - 1 >= 0) current - 1 else playlist.size - 1
+        val prevIndex = if (_state.value.playMode == PlayMode.SHUFFLE) nextShuffleIndex()
+            else if (current - 1 >= 0) current - 1 else playlist.size - 1
         playAtIndexInternal(prevIndex)
     }
 

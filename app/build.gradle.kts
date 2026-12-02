@@ -17,8 +17,8 @@ android {
         applicationId = "com.xiaowei.player"
         minSdk = 23
         targetSdk = 37
-        versionCode = 37
-        versionName = "3.3.2"
+        versionCode = 38
+        versionName = "3.4.0"
         vectorDrawables { useSupportLibrary = true }
 
         externalNativeBuild {

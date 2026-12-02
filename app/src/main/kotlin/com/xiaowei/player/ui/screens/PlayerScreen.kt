@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -177,7 +176,7 @@ fun PlayerScreen(
                         windowContainerInfo.containerSize.width > windowContainerInfo.containerSize.height)
 
     val orientationView = androidx.compose.ui.platform.LocalView.current
-    androidx.compose.runtime.DisposableEffect(Unit) {
+    androidx.compose.runtime.DisposableEffect(orientationConfiguration.smallestScreenWidthDp) {
         val orientationActivity = orientationView.context as? android.app.Activity
         val resolver = context.contentResolver
         fun applyOrientation() {
@@ -292,17 +291,6 @@ fun PlayerScreen(
     }
 
     CompositionLocalProvider(LocalDensity provides scaledDensity) {
-        val physicalSquare = with(scaledDensity) {
-            val maxPx = if (android.os.Build.VERSION.SDK_INT >= 30) {
-                val wm = context.getSystemService(android.view.WindowManager::class.java)
-                val b = wm.maximumWindowMetrics.bounds
-                maxOf(b.width(), b.height())
-            } else {
-                val dm = context.resources.displayMetrics
-                maxOf(dm.widthPixels, dm.heightPixels)
-            }
-            maxPx.toDp()
-        }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -317,19 +305,6 @@ fun PlayerScreen(
             )
     ) {
         if (isLandscape) {
-            Box(
-                modifier = Modifier
-                    .requiredSize(physicalSquare)
-                    .align(Alignment.Center)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primaryContainer,
-                                MaterialTheme.colorScheme.background
-                            )
-                        )
-                    )
-            )
             MD3LandscapeContent(
                 song = song,
                 playerState = playerState,

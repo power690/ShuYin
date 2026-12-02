@@ -101,7 +101,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 private enum class WizardPage {
-    LANGUAGE, BACKUP_RESTORE, THEME, NAV_BAR, MATERIAL, PLAYER_STYLE, PLAYBACK, WELCOME
+    LANGUAGE, BACKUP_RESTORE, THEME, NAV_BAR, MATERIAL, PLAYER_STYLE, SOURCES, PLAYBACK, WELCOME
 }
 
 private fun wizardPageList(navBarStyle: String): List<WizardPage> = buildList {
@@ -117,6 +117,7 @@ private fun wizardPageList(navBarStyle: String): List<WizardPage> = buildList {
         add(WizardPage.MATERIAL)
     }
     add(WizardPage.PLAYER_STYLE)
+    add(WizardPage.SOURCES)
     add(WizardPage.PLAYBACK)
     add(WizardPage.WELCOME)
 }
@@ -446,14 +447,19 @@ fun SetupWizardScreen(onFinish: (File?) -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     var navDirection by remember { mutableIntStateOf(1) }
     var pendingBackup by remember { androidx.compose.runtime.mutableStateOf<File?>(null) }
+    var sourceWebDav by rememberSaveable { mutableStateOf(false) }
     val wizardBackProgress = remember { Animatable(0f) }
     val wizardScope = rememberCoroutineScope()
 
     val navigateBack = {
-        navDirection = -1
-        step -= 1
-        pendingBackup?.delete()
-        pendingBackup = null
+        if (pages.getOrNull(step) == WizardPage.SOURCES && sourceWebDav) {
+            sourceWebDav = false
+        } else {
+            navDirection = -1
+            step -= 1
+            pendingBackup?.delete()
+            pendingBackup = null
+        }
     }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -530,6 +536,10 @@ fun SetupWizardScreen(onFinish: (File?) -> Unit) {
                 WizardPage.MATERIAL -> WizardMaterialPage()
                 WizardPage.NAV_BAR -> WizardNavBarPage()
                 WizardPage.PLAYER_STYLE -> WizardPlayerStylePage()
+                WizardPage.SOURCES -> WizardSourceSettingsPage(
+                    webDavMode = sourceWebDav,
+                    onWebDavModeChange = { sourceWebDav = it }
+                )
                 WizardPage.PLAYBACK -> WizardPlaybackPage()
                 WizardPage.WELCOME -> WizardWelcomePage()
             }
@@ -540,8 +550,12 @@ fun SetupWizardScreen(onFinish: (File?) -> Unit) {
             pageCount = pageCount,
             onPrev = navigateBack,
             onNext = {
-                navDirection = 1
-                step += 1
+                if (pages.getOrNull(step) == WizardPage.SOURCES && sourceWebDav) {
+                    sourceWebDav = false
+                } else {
+                    navDirection = 1
+                    step += 1
+                }
             },
             onFinish = { onFinish(pendingBackup) }
         )
@@ -874,6 +888,56 @@ private fun WizardPlayerStylePage() {
                 .fillMaxWidth()
                 .weight(1f)
         )
+    }
+}
+
+@Composable
+private fun WizardSourceSettingsPage(
+    webDavMode: Boolean,
+    onWebDavModeChange: (Boolean) -> Unit
+) {
+    WizardPageFrame(
+        title = Strings.get("settings_source"),
+        desc = Strings.get("wizard_step_sources_desc")
+    ) {
+        AnimatedContent(
+            targetState = webDavMode,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            transitionSpec = {
+                if (targetState) {
+                    slideInHorizontally(tween(300)) { it } togetherWith
+                        slideOutHorizontally(tween(300)) { -it }
+                } else {
+                    slideInHorizontally(tween(300)) { -it } togetherWith
+                        slideOutHorizontally(tween(300)) { it }
+                }
+            },
+            label = "wizardSourceMode"
+        ) { mode ->
+            if (mode) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    WebDavContent()
+                    Spacer(Modifier.height(16.dp))
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    SourceSettingsContent(
+                        onOpenWebDav = { onWebDavModeChange(true) }
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+        }
     }
 }
 

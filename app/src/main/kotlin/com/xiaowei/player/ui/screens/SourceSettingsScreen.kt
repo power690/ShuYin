@@ -75,6 +75,25 @@ fun SourceSettingsScreen(
     onCustomPathConfirm: (String) -> Unit = {},
     onPriorityChanged: () -> Unit = {}
 ) {
+    DetailScaffold(
+        title = Strings.get("settings_source"),
+        onBack = onBack
+    ) {
+        SourceSettingsContent(
+            onOpenWebDav = onOpenWebDav,
+            onCustomPathConfirm = onCustomPathConfirm,
+            onPriorityChanged = onPriorityChanged
+        )
+    }
+}
+
+@Composable
+fun SourceSettingsContent(
+    modifier: Modifier = Modifier,
+    onOpenWebDav: () -> Unit = {},
+    onCustomPathConfirm: (String) -> Unit = {},
+    onPriorityChanged: () -> Unit = {}
+) {
     val context = LocalContext.current
     val customPathPrefs = remember { CustomPathPrefs.get(context) }
     val webDavPrefs = remember { WebDavPrefs.get(context) }
@@ -167,9 +186,9 @@ fun SourceSettingsScreen(
         }
     }
 
-    DetailScaffold(
-        title = Strings.get("settings_source"),
-        onBack = onBack
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
     ) {
         Column(
             modifier = Modifier

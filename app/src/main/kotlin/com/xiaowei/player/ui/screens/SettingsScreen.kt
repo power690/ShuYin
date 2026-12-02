@@ -164,7 +164,7 @@ private fun SettingsCategoryHeader(
         fontWeight = FontWeight.SemiBold,
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 6.dp)
+            .padding(start = 20.dp, end = 16.dp, top = 24.dp, bottom = 6.dp)
     )
 }
 
@@ -215,7 +215,7 @@ fun ExpressiveSettingItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(start = 12.dp, top = 14.dp, end = 16.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             SettingIconBadge(icon = icon, tone = tone)
@@ -280,7 +280,7 @@ private fun ThemeColorPickerItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(start = 12.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             SettingIconBadge(icon = Icons.Outlined.Palette, tone = SettingIconTone.PRIMARY)
@@ -373,7 +373,7 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .blurTopBar(hazeState, titleScrolled)
                     .statusBarsPadding()
-                    .padding(vertical = 8.dp),
+                    .padding(start = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
             IconButton(onClick = onBack) {
