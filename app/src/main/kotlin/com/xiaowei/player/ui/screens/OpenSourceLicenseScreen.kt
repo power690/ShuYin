@@ -45,7 +45,7 @@ private val OPEN_SOURCE_LIBRARIES = listOf(
     OpenSourceLibrary("media3-decoder-ape", "eugenedibtsev"),
     OpenSourceLibrary("Monkey's Audio", "Matthew T. Ashland"),
     OpenSourceLibrary("SPICaMusic_Android", "yangSpica27"),
-    OpenSourceLibrary("jianyin", "qianqianhhh2")
+    OpenSourceLibrary("jianyin", "qianqianhhh3")
 )
 
 @Composable

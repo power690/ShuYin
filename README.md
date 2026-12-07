@@ -187,7 +187,7 @@ python3 i18n_helper.py list                     # 列出所有 key
 - [AndroidLiquidGlass（Backdrop）](https://github.com/Kyant0/AndroidLiquidGlass) - 液态玻璃效果与果冻拖动/按压光斑交互方案（Kyant0）
 - [Haze](https://github.com/chrisbanes/haze) - 标题栏滚动毛玻璃模糊效果（Chris Banes）
 - [SPICaMusic_Android](https://github.com/yangSpica27/SPICaMusic_Android.git) - 二级页面转场动画方案
-- [jianyin](https://github.com/qianqianhhh2/jianyin.git) - 部分代码参考
+- [jianyin](https://github.com/qianqianhhh3/jianyin.git) - 部分代码参考
 - [Xiph.Org libFLAC](https://xiph.org/flac/) - FLAC 无损解码核心（BSD 3-Clause），源码内置编译
 - [HeHang0](https://github.com/HeHang0) - 早期版本提供 ExoPlayer FLAC 扩展预编译包
 - [media3-decoder-ape](https://github.com/eugenedibtsev/media3-decoder-ape) - APE（Monkey's Audio）的 Media3 扩展解码器（eugenedibtsev），提供容器解析、PCM 解码与 MACLib 的 JNI 桥接
@@ -393,7 +393,7 @@ For bugs or feature suggestions, please go to the [Issues](../../issues) page an
 - [AndroidLiquidGlass (Backdrop)](https://github.com/Kyant0/AndroidLiquidGlass) - Liquid glass effects and jelly drag / press highlight interaction solution (by Kyant0)
 - [Haze](https://github.com/chrisbanes/haze) - Title bar scroll frosted blur effect (by Chris Banes)
 - [SPICaMusic_Android](https://github.com/yangSpica27/SPICaMusic_Android.git) - Secondary page transition animation solution
-- [jianyin](https://github.com/qianqianhhh2/jianyin.git) - Partial code reference
+- [jianyin](https://github.com/qianqianhhh3/jianyin.git) - Partial code reference
 - [Xiph.Org libFLAC](https://xiph.org/flac/) - FLAC lossless decoding core (BSD 3-Clause), built from bundled source
 - [HeHang0](https://github.com/HeHang0) - Provided precompiled ExoPlayer FLAC extension in early versions
 - [media3-decoder-ape](https://github.com/eugenedibtsev/media3-decoder-ape) - APE (Monkey's Audio) extension decoder for Media3 (by eugenedibtsev), providing container parsing, PCM decoding and the MACLib JNI bridge
