@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaowei.player.data.ThemePrefs
 import com.xiaowei.player.i18n.Strings
+import com.xiaowei.player.ui.components.pageContentWidth
 
 private val STYLE_PREVIEW_RATIO = 0.45f
 
@@ -54,7 +55,7 @@ fun PlayerStyleScreen(onBack: () -> Unit) {
     ) {
         Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .pageContentWidth()
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Row(

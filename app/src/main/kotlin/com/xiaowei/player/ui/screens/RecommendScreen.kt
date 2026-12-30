@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -60,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -103,6 +105,10 @@ import com.xiaowei.player.ui.components.blurTopBar
 import com.xiaowei.player.ui.components.sortSongs
 import com.xiaowei.player.R
 import com.xiaowei.player.i18n.Strings
+import com.xiaowei.player.navkit.OneShotCapture
+import com.xiaowei.player.navkit.OneShotSource
+import com.xiaowei.player.navkit.OneShotTransition
+import com.xiaowei.player.navkit.oneShotCapture
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Dispatchers
@@ -113,6 +119,7 @@ import kotlinx.coroutines.withContext
 import java.util.Calendar
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import com.xiaowei.player.ui.pagerHandoff
 
 @Composable
 fun RecommendScreen(
@@ -120,16 +127,24 @@ fun RecommendScreen(
     playerState: MusicPlayerManager.PlayerState,
     onPlaySong: (Song, List<Song>) -> Unit,
     onAddSong: (Song) -> Unit,
-    onOpenArtist: (String) -> Unit,
-    onOpenAlbum: (Long) -> Unit,
+    onLongPressSong: (Song) -> Unit = {},
+    topNavMode: Boolean = false,
+    onOpenArtist: (String, OneShotSource?) -> Unit,
+    onOpenAlbum: (Long, OneShotSource?) -> Unit,
     onOpenPlayer: () -> Unit,
     onRefresh: () -> Unit,
-    onOpenRecommendCard: (RecommendCard) -> Unit,
+    onOpenRecommendCard: (RecommendCard, OneShotSource?) -> Unit,
+    detailOpen: Boolean = false,
     listState: LazyListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState(0, 0) },
 
     bottomPadding: Dp = 168.dp
 ) {
     val hazeState = rememberHazeState()
+    val oneShotSupported = remember { OneShotTransition.supported }
+    val screenConfiguration = androidx.compose.ui.platform.LocalConfiguration.current
+    val wideLandscape = screenConfiguration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+            screenConfiguration.smallestScreenWidthDp >= 600
+    val captureWindow = (LocalContext.current as? android.app.Activity)?.window
     val blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val titleScrolled by remember {
         derivedStateOf { blurSupported && listState.canScrollBackward }
@@ -165,6 +180,14 @@ fun RecommendScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surfaceContainerLow),
         topBar = {
+            if (topNavMode) {
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .height(72.dp)
+                )
+            } else {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -172,7 +195,7 @@ fun RecommendScreen(
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
-                val baseStyle = MaterialTheme.typography.headlineLarge
+                val baseStyle = if (wideLandscape) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge
                 Text(
                     text = Strings.get("app_name"),
                     style = baseStyle.copy(
@@ -184,6 +207,7 @@ fun RecommendScreen(
                     maxLines = 1
                 )
             }
+            }
         },
         content = { topBarHeight ->
             LazyColumn(
@@ -194,6 +218,7 @@ fun RecommendScreen(
                 contentPadding = PaddingValues(top = topBarHeight, bottom = bottomPadding)
             ) {
 
+            if (!wideLandscape) {
             item {
                 Text(
                     text = Strings.get(greetingKey),
@@ -214,51 +239,73 @@ fun RecommendScreen(
                     fontWeight = FontWeight.Bold
                 )
             }
+            }
 
             item {
                 val recommendCount = library.recommends.size
-                val pagerState = rememberPagerState(pageCount = { recommendCount })
-                if (recommendCount > 1) {
-                    LaunchedEffect(pagerState) {
-                        snapshotFlow { pagerState.settledPage }.collectLatest {
-                            var elapsed = 0L
-                            while (elapsed < 3000) {
-                                if (pagerState.isScrollInProgress) elapsed = 0L
-                                delay(200)
-                                elapsed += 200
-                            }
-                            pagerState.animateScrollToPage((pagerState.currentPage + 1) % recommendCount)
-                        }
-                    }
-                }
-                val heroConfiguration = androidx.compose.ui.platform.LocalConfiguration.current
+                val heroConfiguration = screenConfiguration
+                val heroWide = wideLandscape
                 val heroMaxHeight = maxOf(320, minOf(460, (heroConfiguration.screenHeightDp * 0.5f).roundToInt()))
-                val heroCardHeight = if (heroConfiguration.screenWidthDp >= 600) {
+                val heroCardHeight = if (!heroWide && heroConfiguration.screenWidthDp >= 600) {
                     (((heroConfiguration.screenWidthDp - 32) * 0.5f).roundToInt()).coerceIn(320, heroMaxHeight)
                 } else {
                     200
                 }
-                Box(
+                val heroLoop = heroWide && recommendCount > 1
+                BoxWithConstraints(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
+                    val heroWideWidth = (maxWidth * 0.42f).coerceIn(360.dp, 520.dp).coerceAtMost(maxWidth - 96.dp)
+                    val heroWideHeight = (heroWideWidth.value * 9f / 16f).roundToInt()
+                    val heroStartPadding = (maxWidth - heroWideWidth) / 2
+                    key(heroWide, heroLoop) {
+                    val pagerState = rememberPagerState(
+                        initialPage = if (heroLoop) recommendCount * 1024 else 0,
+                        pageCount = { if (heroLoop) Int.MAX_VALUE else recommendCount }
+                    )
+                    if (recommendCount > 1) {
+                        LaunchedEffect(pagerState, detailOpen) {
+                            if (detailOpen) return@LaunchedEffect
+                            snapshotFlow { pagerState.settledPage }.collectLatest {
+                                var elapsed = 0L
+                                while (elapsed < 3000) {
+                                    if (pagerState.isScrollInProgress) elapsed = 0L
+                                    delay(200)
+                                    elapsed += 200
+                                }
+                                val nextPage = pagerState.currentPage + 1
+                                pagerState.animateScrollToPage(if (heroLoop) nextPage else nextPage % recommendCount)
+                            }
+                        }
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                     ) {
                         HorizontalPager(
                             state = pagerState,
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            pageSpacing = 20.dp
+                            contentPadding = if (heroWide) {
+                                PaddingValues(horizontal = heroStartPadding)
+                            } else {
+                                PaddingValues(horizontal = 16.dp)
+                            },
+                            pageSpacing = if (heroWide) 24.dp else 20.dp
                         ) { page ->
-                            val card = library.recommends[page]
+                            val card = library.recommends[if (heroLoop) page.mod(recommendCount) else page]
+                            val oneShot = if (oneShotSupported) remember { OneShotCapture(captureWindow) } else null
                             RecommendCardItem(
                                 card = card,
-                                onClick = { onOpenRecommendCard(card) },
+                                oneShot = oneShot,
+                                onClick = {
+                                    oneShot?.capture { onOpenRecommendCard(card, it) }
+                                        ?: onOpenRecommendCard(card, null)
+                                },
                                 fillWidth = true,
-                                cardHeight = heroCardHeight
+                                cardHeight = if (heroWide) heroWideHeight else heroCardHeight
                             )
                         }
+                    }
                     }
                 }
         }
@@ -275,14 +322,24 @@ fun RecommendScreen(
                 )
             }
             item {
+                val rowState = rememberLazyListState()
                 LazyRow(
+                    state = rowState,
+                    modifier = Modifier.pagerHandoff { x ->
+                        if (x < 0f) rowState.canScrollForward else rowState.canScrollBackward
+                    },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(library.hotAlbums, key = { album -> album.id.toString() + "_" + album.displayName }) { album ->
+                        val oneShot = if (oneShotSupported) remember { OneShotCapture(captureWindow) } else null
                         AlbumTile(
                             album = album,
-                            onClick = { onOpenAlbum(album.id) }
+                            oneShot = oneShot,
+                            onClick = {
+                                oneShot?.capture { onOpenAlbum(album.id, it) }
+                                    ?: onOpenAlbum(album.id, null)
+                            }
                         )
                     }
                 }
@@ -301,7 +358,12 @@ fun RecommendScreen(
                 )
             }
             item {
+                val rowState = rememberLazyListState()
                 LazyRow(
+                    state = rowState,
+                    modifier = Modifier.pagerHandoff { x ->
+                        if (x < 0f) rowState.canScrollForward else rowState.canScrollBackward
+                    },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -314,10 +376,15 @@ fun RecommendScreen(
                                 library.artistSongMap[artist.displayName]?.any { it.data == saved } == true
                             if (belongs) saved else null
                         }
+                        val oneShot = if (oneShotSupported) remember { OneShotCapture(captureWindow) } else null
                         ArtistTile(
                             artist = artist,
                             coverPath = tileCoverPath,
-                            onClick = { onOpenArtist(artist.displayName) }
+                            oneShot = oneShot,
+                            onClick = {
+                                oneShot?.capture { onOpenArtist(artist.displayName, it) }
+                                    ?: onOpenArtist(artist.displayName, null)
+                            }
                         )
                     }
                 }
@@ -334,6 +401,7 @@ private fun RecommendCardItem(
     card: RecommendCard,
     fillWidth: Boolean = false,
     cardHeight: Int = 140,
+    oneShot: OneShotCapture? = null,
     onClick: (() -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -352,6 +420,7 @@ private fun RecommendCardItem(
                 scaleX = scale
                 scaleY = scale
             }
+            .oneShotCapture(oneShot, 20.dp)
             .then(
                 if (onClick != null) {
                     Modifier
@@ -408,7 +477,7 @@ private fun RecommendCardItem(
 }
 
 @Composable
-fun AlbumTile(album: Album, onClick: () -> Unit) {
+fun AlbumTile(album: Album, oneShot: OneShotCapture? = null, onClick: () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -418,11 +487,12 @@ fun AlbumTile(album: Album, onClick: () -> Unit) {
     )
     Column(
         modifier = Modifier
-            .width(128.dp)
+            .width(140.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
+            .oneShotCapture(oneShot, 16.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(
                 interactionSource = interactionSource,
@@ -459,7 +529,7 @@ fun AlbumTile(album: Album, onClick: () -> Unit) {
 }
 
 @Composable
-fun ArtistTile(artist: Artist, coverPath: String? = null, onClick: () -> Unit) {
+fun ArtistTile(artist: Artist, coverPath: String? = null, oneShot: OneShotCapture? = null, onClick: () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -469,11 +539,12 @@ fun ArtistTile(artist: Artist, coverPath: String? = null, onClick: () -> Unit) {
     )
     Column(
         modifier = Modifier
-            .width(128.dp)
+            .width(140.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
+            .oneShotCapture(oneShot, 16.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(
                 interactionSource = interactionSource,
@@ -508,6 +579,7 @@ fun RecommendDetailScreen(
     playerState: MusicPlayerManager.PlayerState,
     onPlaySong: (Song, List<Song>) -> Unit,
     onAddSong: (Song) -> Unit,
+    onLongPressSong: (Song) -> Unit = {},
     onBack: () -> Unit,
     onOpenPlayer: () -> Unit
 ) {
@@ -648,7 +720,8 @@ fun RecommendDetailScreen(
                         if (playerState.currentSong?.id == song.id) onOpenPlayer()
                         else onPlaySong(song, sortedSongs)
                     },
-                    onAdd = { onAddSong(song) }
+                    onAdd = { onAddSong(song) },
+                    onLongClick = { onLongPressSong(song) }
                 )
             }
         }
@@ -665,9 +738,11 @@ fun SearchScreen(
     playerState: MusicPlayerManager.PlayerState,
     onPlaySong: (Song, List<Song>) -> Unit,
     onAddSong: (Song) -> Unit,
+    onLongPressSong: (Song) -> Unit = {},
     onBack: () -> Unit,
     onOpenPlayer: () -> Unit,
     isActive: Boolean = true,
+    topNavMode: Boolean = false,
 
     bottomPadding: Dp = 100.dp
 ) {
@@ -774,6 +849,7 @@ fun SearchScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
+                .then(if (topNavMode) Modifier.padding(top = 72.dp) else Modifier)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -973,7 +1049,8 @@ fun SearchScreen(
                             if (playerState.currentSong?.id == song.id) onOpenPlayer()
                             else onPlaySong(song, sortedResults)
                         },
-                        onAdd = { onAddSong(song) }
+                        onAdd = { onAddSong(song) },
+                        onLongClick = { onLongPressSong(song) }
                     )
                 }
             }

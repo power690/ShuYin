@@ -1,6 +1,12 @@
 package com.xiaowei.player
 
 import android.app.Application
+import android.content.ContentUris
+import android.content.IntentSender
+import android.os.Build
+import android.provider.MediaStore
+import com.xiaowei.player.data.WebDavClient
+import java.io.File
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.xiaowei.player.data.Album
@@ -247,6 +253,48 @@ class MainViewModel(
 
     fun addToQueue(song: Song) {
         playerManager.requestPlaySong(song)
+    }
+
+    sealed class DeleteResult {
+        object Done : DeleteResult()
+        class NeedsConsent(val intentSender: IntentSender) : DeleteResult()
+        object Failed : DeleteResult()
+    }
+
+    fun requestDeleteSong(song: Song): DeleteResult {
+        val context = getApplication<Application>()
+        return try {
+            when (song.source) {
+                "webdav" -> {
+                    val account = WebDavPrefs.get(context).activeAccount()
+                    if (account != null && WebDavClient.delete(account, song.data)) DeleteResult.Done
+                    else DeleteResult.Failed
+                }
+                else -> {
+                    val customPath = CustomPathPrefs.get(context).path.trim().isNotBlank()
+                    if (customPath || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                        if (File(song.data).delete()) DeleteResult.Done else DeleteResult.Failed
+                    } else {
+                        val uri = ContentUris.withAppendedId(
+                            if (song.source == "mediastore_files") MediaStore.Files.getContentUri("external")
+                            else MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                            song.id
+                        )
+                        val sender = runCatching {
+                            MediaStore.createDeleteRequest(context.contentResolver, listOf(uri)).intentSender
+                        }.getOrNull()
+                        when {
+                            sender != null -> DeleteResult.NeedsConsent(sender)
+                            context.contentResolver.delete(uri, null, null) > 0 -> DeleteResult.Done
+                            File(song.data).delete() -> DeleteResult.Done
+                            else -> DeleteResult.Failed
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            DeleteResult.Failed
+        }
     }
 
     override fun onCleared() {

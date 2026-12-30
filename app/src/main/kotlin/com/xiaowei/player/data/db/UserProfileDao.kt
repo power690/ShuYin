@@ -1,58 +1,48 @@
 package com.xiaowei.player.data.db
 
-import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.Query
+import com.xiaowei.player.data.xi.XiStore
+import com.xiaowei.player.data.xi.decodeUserProfile
+import com.xiaowei.player.data.xi.encode
 
-@Dao
-interface UserProfileDao {
+class UserProfileDao(private val db: AppDatabase) {
 
-    @Query("SELECT * FROM user_profile WHERE id = 0")
-    suspend fun get(): UserProfileEntity?
+    suspend fun get(): UserProfileEntity? = getSync()
 
-    @Query("SELECT * FROM user_profile WHERE id = 0")
-    fun getSync(): UserProfileEntity?
+    fun getSync(): UserProfileEntity? =
+        db.read(XiStore.TABLE_USER_PROFILE, "0")?.let(::decodeUserProfile)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(entity: UserProfileEntity)
+    suspend fun upsert(entity: UserProfileEntity) = upsertSync(entity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun upsertSync(entity: UserProfileEntity)
+    fun upsertSync(entity: UserProfileEntity) {
+        db.write(XiStore.TABLE_USER_PROFILE, "0", entity.encode())
+    }
 
-    @Query("UPDATE user_profile SET name = :name WHERE id = 0")
-    suspend fun updateName(name: String)
+    suspend fun updateName(name: String) = updateNameSync(name)
 
-    @Query("UPDATE user_profile SET name = :name WHERE id = 0")
-    fun updateNameSync(name: String)
+    fun updateNameSync(name: String) = update { it.copy(name = name) }
 
-    @Query("UPDATE user_profile SET avatarUri = :uri WHERE id = 0")
-    suspend fun updateAvatarUri(uri: String?)
+    suspend fun updateAvatarUri(uri: String?) = updateAvatarUriSync(uri)
 
-    @Query("UPDATE user_profile SET avatarUri = :uri WHERE id = 0")
-    fun updateAvatarUriSync(uri: String?)
+    fun updateAvatarUriSync(uri: String?) = update { it.copy(avatarUri = uri) }
 
-    @Query("UPDATE user_profile SET profileCompletedAt = :ts WHERE id = 0")
-    suspend fun updateProfileCompletedAt(ts: Long?)
+    suspend fun updateProfileCompletedAt(ts: Long?) = updateProfileCompletedAtSync(ts)
 
-    @Query("UPDATE user_profile SET profileCompletedAt = :ts WHERE id = 0")
-    fun updateProfileCompletedAtSync(ts: Long?)
+    fun updateProfileCompletedAtSync(ts: Long?) = update { it.copy(profileCompletedAt = ts) }
 
-    @Query("UPDATE user_profile SET loginStreak = :streak WHERE id = 0")
-    suspend fun updateLoginStreak(streak: Int)
+    suspend fun updateLoginStreak(streak: Int) = updateLoginStreakSync(streak)
 
-    @Query("UPDATE user_profile SET loginStreak = :streak WHERE id = 0")
-    fun updateLoginStreakSync(streak: Int)
+    fun updateLoginStreakSync(streak: Int) = update { it.copy(loginStreak = streak) }
 
-    @Query("UPDATE user_profile SET lastLoginDay = :day WHERE id = 0")
-    suspend fun updateLastLoginDay(day: Long?)
+    suspend fun updateLastLoginDay(day: Long?) = updateLastLoginDaySync(day)
 
-    @Query("UPDATE user_profile SET lastLoginDay = :day WHERE id = 0")
-    fun updateLastLoginDaySync(day: Long?)
+    fun updateLastLoginDaySync(day: Long?) = update { it.copy(lastLoginDay = day) }
 
-    @Query("UPDATE user_profile SET songCount = :count WHERE id = 0")
-    suspend fun updateSongCount(count: Int)
+    suspend fun updateSongCount(count: Int) = updateSongCountSync(count)
 
-    @Query("UPDATE user_profile SET songCount = :count WHERE id = 0")
-    fun updateSongCountSync(count: Int)
+    fun updateSongCountSync(count: Int) = update { it.copy(songCount = count) }
+
+    private fun update(transform: (UserProfileEntity) -> UserProfileEntity) {
+        val current = getSync() ?: return
+        upsertSync(transform(current))
+    }
 }

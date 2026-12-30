@@ -12,13 +12,18 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,22 +47,29 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.layer.setOutline
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.xiaowei.player.LibraryState
 import com.xiaowei.player.i18n.Strings
 import com.xiaowei.player.navkit.stackBlurSigma
+import com.xiaowei.player.navkit.OneShotSource
+import com.xiaowei.player.navkit.OneShotTransition
 import com.xiaowei.player.navkit.COMPRESS_SCALE_MIN
 import com.xiaowei.player.navkit.COMPRESS_TRANSLATE_FRACTION
 import com.xiaowei.player.navkit.ENTER_RADIUS_DP
@@ -93,8 +105,38 @@ import com.xiaowei.player.ui.screens.WebDavScreen
 import com.xiaowei.player.data.WebDavClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.pow
+import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.toArgb
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.runtime.DisposableEffect
+
+private val PANE_RADIUS_DP = 16f
+
+private fun DrawScope.drawPaneShadow(brush: Brush, widthPx: Float) {
+    drawRect(
+        brush = brush,
+        topLeft = Offset(-widthPx, 0f),
+        size = Size(widthPx, size.height)
+    )
+}
+
+private fun Modifier.homePaneWidth(progress: () -> Float): Modifier = layout { measurable, constraints ->
+    val width = (constraints.maxWidth * (1f - 0.5f * progress())).roundToInt()
+    val placeable = measurable.measure(
+        constraints.copy(minWidth = width, maxWidth = width)
+    )
+    layout(width, placeable.height) {
+        placeable.place(0, 0)
+    }
+}
 
 private enum class Tab(val labelKey: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Recommend("tab_recommend", Icons.Filled.Home),
@@ -141,6 +183,7 @@ fun ShuYinApp(
     onClearQueue: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onRemoveFavorites: (List<Long>) -> Unit = {},
+    onDeleteSong: (com.xiaowei.player.data.Song) -> Unit = {},
     floatingLyricEnabled: Boolean = false,
     onToggleFloatingLyric: () -> Unit = {},
     onCustomPathConfirm: (String) -> Unit = {},
@@ -157,6 +200,7 @@ fun ShuYinApp(
     val playerExpandedState = rememberSaveable { mutableStateOf(false) }
     var playerExpanded by playerExpandedState
     var lastSong by remember { mutableStateOf<com.xiaowei.player.data.Song?>(null) }
+    var deleteTarget by remember { mutableStateOf<com.xiaowei.player.data.Song?>(null) }
 
     val enterProgress = remember { Animatable(0f) }
     val playerEnterProgress = remember { Animatable(0f) }
@@ -168,6 +212,7 @@ fun ShuYinApp(
     var wasPlayerExpanded by remember { mutableStateOf(false) }
 
     val supportsBlur = remember { supportsHardwareBlur }
+    val supportsHomeLayer = remember { android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q }
 
     val contentBackdrop = rememberLayerBackdrop()
     val permBackdrop = rememberLayerBackdrop()
@@ -178,6 +223,13 @@ fun ShuYinApp(
         if (detail == newDetail && newDetail != Detail.None) {
 
             detailNonce++
+            return
+        }
+        val existing = if (newDetail != Detail.None) detailBackStack.indexOfLast { it == newDetail } else -1
+        if (existing >= 0) {
+            detailBackStack = detailBackStack.take(existing)
+            detail = newDetail
+            detailNavDir = -1
         } else {
             if (detail != Detail.None && newDetail != Detail.None) {
                 detailBackStack = detailBackStack + detail
@@ -186,8 +238,8 @@ fun ShuYinApp(
                 detailNavDir = 0
             }
             detail = newDetail
-            detailNonce++
         }
+        detailNonce++
     }
     fun popDetail() {
         if (detail == Detail.None) {
@@ -271,19 +323,70 @@ fun ShuYinApp(
 
     val context = androidx.compose.ui.platform.LocalContext.current
 
+    val orientationConfiguration = androidx.compose.ui.platform.LocalConfiguration.current
+
+    val twoPane = orientationConfiguration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+            orientationConfiguration.smallestScreenWidthDp >= 600
+
+    var oneShotDetailOpen by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                oneShotDetailOpen = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val landingColor = MaterialTheme.colorScheme.surfaceContainerLow.toArgb()
+
+    fun openDetail(target: Detail, source: OneShotSource?) {
+        val activity = context as? android.app.Activity
+        val intent = when (target) {
+            is Detail.Album -> OneShotTransition.albumIntent(context, target.albumId)
+            is Detail.Artist -> OneShotTransition.artistIntent(context, target.name)
+            is Detail.RecommendDetail -> OneShotTransition.recommendIntent(context, target.card.title)
+            else -> null
+        }
+        val fallback: () -> Unit = {
+            oneShotDetailOpen = false
+            requestDetail(target)
+        }
+        if (twoPane || activity == null || intent == null ||
+            !OneShotTransition.open(activity, intent, source, landingColor, fallback)
+        ) {
+            requestDetail(target)
+        } else {
+            oneShotDetailOpen = true
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val app = context.applicationContext as? com.xiaowei.player.ShuYinApp ?: return@LaunchedEffect
+        if (app.expandPlayerRequest.value > 0) {
+            app.expandPlayerRequest.value = 0
+            playerExpanded = true
+        }
+        app.expandPlayerRequest.drop(1).collect {
+            app.expandPlayerRequest.value = 0
+            playerExpanded = true
+        }
+    }
+
     val themePrefs = remember { com.xiaowei.player.data.ThemePrefs.get(context) }
     val userMaterialStyle by themePrefs.materialStyleState
     val materialFrosted = userMaterialStyle == com.xiaowei.player.data.ThemePrefs.MATERIAL_STYLE_FROSTED
     val userNavBarStyle by themePrefs.navBarStyleState
     val isMd3Nav = userNavBarStyle != com.xiaowei.player.data.ThemePrefs.NAV_BAR_STYLE_MINIMAL ||
             android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S
+    val topNavMode = twoPane && !isMd3Nav
+    val topNavTabs = listOf(Tab.Recommend, Tab.Library, Tab.Mine, Tab.Search)
     val playerStyle by themePrefs.playerStyleState
 
     val useClassicPlayer = playerStyle == com.xiaowei.player.data.ThemePrefs.PLAYER_STYLE_CLASSIC
 
     val systemDarkForBars = androidx.compose.foundation.isSystemInDarkTheme()
-
-    val orientationConfiguration = androidx.compose.ui.platform.LocalConfiguration.current
 
     LaunchedEffect(playerExpanded, orientationConfiguration.smallestScreenWidthDp) {
         if (!playerExpanded) {
@@ -399,12 +502,17 @@ fun ShuYinApp(
         androidx.compose.foundation.lazy.LazyListState(0, 0)
     }
 
-    val tabs = Tab.values()
+    val tabs = if (topNavMode) topNavTabs else Tab.values().toList()
     val mainPagerState = rememberPagerState(initialPage = tabs.indexOfFirst { it.name == currentTab }.coerceAtLeast(0)) { tabs.size }
 
     LaunchedEffect(mainPagerState.currentPage) {
         val newTab = tabs.getOrNull(mainPagerState.currentPage)?.name ?: Tab.Recommend.name
         if (newTab != currentTab) currentTab = newTab
+    }
+
+    LaunchedEffect(topNavMode) {
+        val page = tabs.indexOfFirst { it.name == currentTab }
+        if (page >= 0 && mainPagerState.currentPage != page) mainPagerState.scrollToPage(page)
     }
 
     val mainScope = rememberCoroutineScope()
@@ -517,6 +625,17 @@ fun ShuYinApp(
     BackHandler(enabled = !playerExpanded && backSettling) {
     }
 
+    deleteTarget?.let { target ->
+        com.xiaowei.player.ui.components.DeleteSongDialog(
+            song = target,
+            onDismiss = { deleteTarget = null },
+            onConfirm = {
+                deleteTarget = null
+                onDeleteSong(target)
+            }
+        )
+    }
+
     Scaffold(
         bottomBar = {
 
@@ -530,9 +649,11 @@ fun ShuYinApp(
         val navBarHeight = innerPadding.calculateBottomPadding()
         val systemNavBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-        val showMiniPlayer = currentSong != null && !playerExpanded && !inDetail
+        val showMiniPlayer = currentSong != null && !playerExpanded && (!inDetail || twoPane)
         val bottomReserved: Dp =
-            if (isMd3Nav) {
+            if (topNavMode) {
+                systemNavBarHeight + (if (showMiniPlayer) 124.dp else 32.dp)
+            } else if (isMd3Nav) {
                 systemNavBarHeight + (if (showMiniPlayer) 156.dp else 80.dp)
             } else {
                 systemNavBarHeight + (if (showMiniPlayer) 176.dp else 90.dp)
@@ -594,20 +715,49 @@ fun ShuYinApp(
 
                     val contentAnimLayer = rememberGraphicsLayer()
 
+                    val detailPaneModifier = if (twoPane) {
+                        Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(0.5f)
+                            .align(Alignment.TopEnd)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
+
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxHeight()
+                            .then(
+                                if (twoPane) {
+                                    Modifier
+                                        .homePaneWidth {
+                                            if (backgroundDetail != Detail.None) 1f else enterProgress.value
+                                        }
+                                        .windowInsetsPadding(
+                                            WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
+                                        )
+                                } else {
+                                    Modifier.fillMaxWidth()
+                                }
+                            )
                             .drawWithContent {
                                 val detailP = enterProgress.value.coerceIn(0f, 1f)
                                 val playerP = playerEnterProgress.value.coerceIn(0f, 1f)
                                 val detailCover =
-                                    if (backgroundDetail != Detail.None) 1f else detailP
+                                    if (twoPane) {
+                                        0f
+                                    } else if (backgroundDetail != Detail.None) {
+                                        1f
+                                    } else {
+                                        detailP
+                                    }
                                 val compression = maxOf(detailCover, playerP)
                                 val animating =
                                     enterProgress.isRunning || playerEnterProgress.isRunning ||
                                             predictiveDragActive
 
-                                if (compression > 0f || animating) {
+                                if (supportsHomeLayer && (compression > 0f || animating)) {
                                     contentAnimLayer.record {
                                         this@drawWithContent.drawContent()
                                     }
@@ -642,11 +792,10 @@ fun ShuYinApp(
                                 state = mainPagerState,
                                 modifier = Modifier.fillMaxSize(),
 
-                                beyondViewportPageCount = 1,
-
-                                userScrollEnabled = false
+                                beyondViewportPageCount = 1
                             ) { page ->
                                 val tab = tabs[page]
+                                CompositionLocalProvider(LocalMainPagerState provides mainPagerState) {
                                 when (tab) {
                                     Tab.Recommend -> {
                                         if (library.isLoading) LoadingScreen(message = loadingMusicText)
@@ -656,11 +805,14 @@ fun ShuYinApp(
                                             playerState = playerState,
                                             onPlaySong = onPlaySong,
                                             onAddSong = onAddSong,
-                                            onOpenArtist = { requestDetail(Detail.Artist(it)) },
-                                            onOpenAlbum = { requestDetail(Detail.Album(it)) },
+                                            onLongPressSong = { deleteTarget = it },
+                                            onOpenArtist = { name, source -> openDetail(Detail.Artist(name), source) },
+                                            onOpenAlbum = { id, source -> openDetail(Detail.Album(id), source) },
                                             onOpenPlayer = { playerExpanded = true },
                                             onRefresh = onRefresh,
-                                            onOpenRecommendCard = { card -> requestDetail(Detail.RecommendDetail(card)) },
+                                            onOpenRecommendCard = { card, source -> openDetail(Detail.RecommendDetail(card), source) },
+                                            detailOpen = (inDetail && !twoPane) || oneShotDetailOpen,
+                                            topNavMode = topNavMode,
                                             listState = recommendListState,
                                             bottomPadding = bottomReserved
                                         )
@@ -673,12 +825,14 @@ fun ShuYinApp(
                                             playerState = playerState,
                                             onPlaySong = onPlaySong,
                                             onAddSong = onAddSong,
+                                            onLongPressSong = { deleteTarget = it },
                                             onSearch = onSearch,
-                                            onOpenArtist = { requestDetail(Detail.Artist(it)) },
-                                            onOpenAlbum = { requestDetail(Detail.Album(it)) },
+                                            onOpenArtist = { name, source -> openDetail(Detail.Artist(name), source) },
+                                            onOpenAlbum = { id, source -> openDetail(Detail.Album(id), source) },
                                             onOpenPlayer = { playerExpanded = true },
                                             initialPage = libraryPage,
                                             onPageChanged = { libraryPage = it },
+                                            topNavMode = topNavMode,
                                             bottomPadding = bottomReserved
                                         )
                                     }
@@ -690,21 +844,25 @@ fun ShuYinApp(
                                             playerState = playerState,
                                             onPlaySong = onPlaySong,
                                             onAddSong = onAddSong,
+                                            onLongPressSong = { deleteTarget = it },
                                             onBack = {},
                                             onOpenPlayer = { playerExpanded = true },
                                             isActive = mainPagerState.currentPage == page,
+                                            topNavMode = topNavMode,
                                             bottomPadding = bottomReserved
                                         )
                                     }
                                     Tab.Mine -> MineScreen(
                                         onOpenFavorite = { requestDetail(Detail.Favorite) },
                                         onOpenSettings = { requestDetail(Detail.Settings) },
+                                        topNavMode = topNavMode,
                                         favoriteCount = remember(library.songs, library.favoriteIds) {
                                             library.songs.count { library.favoriteIds.contains(it.id) }
                                         },
                                         songCount = library.songs.size,
                                         bottomPadding = bottomReserved + 88.dp
                                     )
+                                }
                                 }
                             }
                         }
@@ -739,26 +897,57 @@ fun ShuYinApp(
                                         .align(Alignment.BottomCenter)
                                         .fillMaxWidth()
                                         .padding(
-                                            bottom = systemNavBarHeight + 94.dp
+                                            bottom = systemNavBarHeight + (if (topNavMode) 24.dp else 94.dp)
                                         ),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    MiniPlayerBar(
-                                        song = currentSong,
-                                        isPlaying = playerState.isPlaying,
-                                        onPlayPause = onTogglePlayPause,
-                                        onPrev = onSkipPrev,
-                                        onNext = onSkipNext,
-                                        onClick = { playerExpanded = true },
-                                        glassBackdrop = contentBackdrop,
-                                        forceFrosted = materialFrosted
-                                    )
+                                    Box(modifier = Modifier.then(if (topNavMode) Modifier.widthIn(max = 320.dp) else Modifier)) {
+                                        MiniPlayerBar(
+                                            song = currentSong,
+                                            isPlaying = playerState.isPlaying,
+                                            onPlayPause = onTogglePlayPause,
+                                            onPrev = onSkipPrev,
+                                            onNext = onSkipNext,
+                                            onClick = { playerExpanded = true },
+                                            glassBackdrop = contentBackdrop,
+                                            forceFrosted = materialFrosted
+                                        )
+                                    }
                                 }
                             }
                         }
 
                         if (!playerExpanded) {
-                            if (isMd3Nav) {
+                            if (topNavMode) {
+                                LiquidGlassNavBar(
+                                    backdrop = contentBackdrop,
+                                    tabs = topNavTabs.map { it.icon to it.labelKey },
+                                    topStyle = true,
+                                    selectedTabIndex = {
+                                        val page = mainPagerState.targetPage.coerceIn(0, tabs.lastIndex)
+                                        topNavTabs.indexOf(tabs[page]).coerceAtLeast(0)
+                                    },
+                                    onTabSelected = { index ->
+                                        val pageIndex = tabs.indexOf(topNavTabs[index])
+                                        if (mainPagerState.currentPage != pageIndex) {
+                                            mainScope.launch {
+                                                mainPagerState.animateScrollToPage(pageIndex)
+                                            }
+                                        }
+                                    },
+                                    onTabReselected = { index ->
+                                        val tab = topNavTabs.getOrNull(index)
+                                        if (tab == Tab.Recommend || tab == Tab.Library) {
+                                            onRefresh()
+                                        }
+                                    },
+                                    forceFrosted = materialFrosted,
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .statusBarsPadding()
+                                        .padding(top = 8.dp)
+                                )
+                            } else if (isMd3Nav) {
                                 Md3NavBar(
                                     tabs = tabs.map { it.icon to it.labelKey },
                                     selectedTabIndex = { mainPagerState.targetPage },
@@ -768,7 +957,7 @@ fun ShuYinApp(
                                                 mainPagerState.animateScrollToPage(index)
                                             }
                                         }
-                                        if (detail != Detail.None) {
+                                        if (!twoPane && detail != Detail.None) {
                                             popDetail()
                                         }
                                     },
@@ -792,7 +981,7 @@ fun ShuYinApp(
                                                 mainPagerState.animateScrollToPage(index)
                                             }
                                         }
-                                        if (detail != Detail.None) {
+                                        if (!twoPane && detail != Detail.None) {
                                             popDetail()
                                         }
                                     },
@@ -821,6 +1010,7 @@ fun ShuYinApp(
                                     playerState = playerState,
                                     onPlaySong = onPlaySong,
                                     onAddSong = onAddSong,
+                                    onLongPressSong = { deleteTarget = it },
                                     onBack = { popDetail() },
                                     onOpenAlbum = { requestDetail(Detail.Album(it)) },
                                     onOpenPlayer = { playerExpanded = true }
@@ -831,6 +1021,7 @@ fun ShuYinApp(
                                     playerState = playerState,
                                     onPlaySong = onPlaySong,
                                     onAddSong = onAddSong,
+                                    onLongPressSong = { deleteTarget = it },
                                     onBack = { popDetail() },
                                     onOpenPlayer = { playerExpanded = true }
                                 )
@@ -839,6 +1030,7 @@ fun ShuYinApp(
                                     playerState = playerState,
                                     onPlaySong = onPlaySong,
                                     onAddSong = onAddSong,
+                                    onLongPressSong = { deleteTarget = it },
                                     onBack = { popDetail() },
                                     onOpenPlayer = { playerExpanded = true }
                                 )
@@ -847,6 +1039,7 @@ fun ShuYinApp(
                                     playerState = playerState,
                                     onPlaySong = onPlaySong,
                                     onAddSong = onAddSong,
+                                    onLongPressSong = { deleteTarget = it },
                                     onBack = { popDetail() },
                                     onOpenPlayer = { playerExpanded = true }
                                 )
@@ -907,12 +1100,11 @@ fun ShuYinApp(
                         if (backgroundDetail != Detail.None) {
                             val bgAnimLayer = rememberGraphicsLayer()
                             Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
+                                modifier = detailPaneModifier
                                     .drawWithContent {
                                         val detailP = enterProgress.value.coerceIn(0f, 1f)
                                         val playerP = playerEnterProgress.value.coerceIn(0f, 1f)
-                                        val compression = maxOf(detailP, playerP)
+                                        val compression = if (twoPane) playerP else maxOf(detailP, playerP)
                                         val animating =
                                             enterProgress.isRunning || playerEnterProgress.isRunning ||
                                                     predictiveDragActive
@@ -954,38 +1146,74 @@ fun ShuYinApp(
 
                         if (displayedDetail != Detail.None) {
                             val detailAnimLayer = rememberGraphicsLayer()
+                            val paneDividerColor = MaterialTheme.colorScheme.outlineVariant
+                            val paneShape = RoundedCornerShape(
+                                topStart = PANE_RADIUS_DP.dp,
+                                bottomStart = PANE_RADIUS_DP.dp
+                            )
+                            val paneShadowWidth = 14.dp
+                            val paneShadowBrush = Brush.horizontalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.10f))
+                            )
                             Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
+                                modifier = detailPaneModifier
                                     .drawWithContent {
                                         val enter = enterProgress.value
-                                        val playerP = playerEnterProgress.value.coerceIn(0f, 1f)
+                                        val playerP =
+                                            if (twoPane) playerEnterProgress.value.coerceIn(0f, 1f) else 0f
                                         val animating =
-                                            enterProgress.isRunning || playerEnterProgress.isRunning ||
+                                            enterProgress.isRunning ||
+                                                    (twoPane && playerEnterProgress.isRunning) ||
                                                     predictiveDragActive
 
-                                        if (enter < 1f || playerP > 0f || animating) {
-                                            val radiusDp = ENTER_RADIUS_DP -
-                                                enter.toDouble().pow(8.0).toFloat() * ENTER_RADIUS_DP +
-                                                playerP * ENTER_RADIUS_DP
+                                        if (twoPane && enter >= 1f && playerP <= 0f && !animating) {
+                                            drawPaneShadow(paneShadowBrush, paneShadowWidth.toPx())
+                                            drawContent()
+                                            drawOutline(
+                                                outline = paneShape.createOutline(size, layoutDirection, this),
+                                                color = paneDividerColor,
+                                                style = Stroke(width = 1.dp.toPx())
+                                            )
+                                        } else if (enter < 1f || playerP > 0f || animating) {
+                                            val radiusDp = if (twoPane) {
+                                                PANE_RADIUS_DP
+                                            } else {
+                                                ENTER_RADIUS_DP -
+                                                    enter.toDouble().pow(8.0).toFloat() * ENTER_RADIUS_DP +
+                                                    playerP * ENTER_RADIUS_DP
+                                            }
                                             val edgeOutline =
                                                 RoundedCornerShape(radiusDp.dp).createOutline(
                                                     size, layoutDirection, this
                                                 )
+                                            val paneOutline = paneShape.createOutline(size, layoutDirection, this)
+                                            val paneStrokePx = 1.dp.toPx()
                                             val edgeStrokePx = 2.dp.toPx()
                                             detailAnimLayer.record {
                                                 this@drawWithContent.drawContent()
-                                                drawOutline(
-                                                    outline = edgeOutline,
-                                                    color = if (systemDarkForBars) {
-                                                        Color.White.copy(alpha = 0.18f)
-                                                    } else {
-                                                        Color.Black.copy(alpha = 0.22f)
-                                                    },
-                                                    style = Stroke(width = edgeStrokePx)
-                                                )
+                                                if (twoPane) {
+                                                    drawOutline(
+                                                        outline = paneOutline,
+                                                        color = paneDividerColor,
+                                                        style = Stroke(width = paneStrokePx)
+                                                    )
+                                                } else {
+                                                    drawOutline(
+                                                        outline = edgeOutline,
+                                                        color = if (systemDarkForBars) {
+                                                            Color.White.copy(alpha = 0.18f)
+                                                        } else {
+                                                            Color.Black.copy(alpha = 0.22f)
+                                                        },
+                                                        style = Stroke(width = edgeStrokePx)
+                                                    )
+                                                }
                                             }
-                                            val enterScale = ENTER_SCALE_MIN + (1f - ENTER_SCALE_MIN) * enter
+                                            val enterScale = if (twoPane) {
+                                                1f
+                                            } else {
+                                                ENTER_SCALE_MIN + (1f - ENTER_SCALE_MIN) * enter
+                                            }
                                             val compressScale = COMPRESS_SCALE_MIN +
                                                 (1f - COMPRESS_SCALE_MIN) * (1f - playerP)
                                             detailAnimLayer.pivotOffset =
@@ -996,7 +1224,7 @@ fun ShuYinApp(
                                             detailAnimLayer.translationX = (1f - enter) * size.width -
                                                 playerP * size.width * COMPRESS_TRANSLATE_FRACTION
 
-                                            detailAnimLayer.setOutline(edgeOutline)
+                                            detailAnimLayer.setOutline(if (twoPane) paneOutline else edgeOutline)
                                             detailAnimLayer.clip = true
 
                                             if (supportsBlur && playerP > 0f &&
@@ -1010,6 +1238,7 @@ fun ShuYinApp(
                                             drawContent()
                                         }
                                     }
+                                    .then(if (twoPane) Modifier.clip(paneShape) else Modifier)
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null

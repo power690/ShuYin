@@ -980,6 +980,31 @@ class MusicRepository(private val context: Context) {
             )
         }
 
+        val shortPick = listOf(3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 30, 45, 60, 120)
+            .map { it * 60_000 }
+            .firstOrNull { limit -> songs.any { it.duration in 60_000..limit } }
+            ?.let { limit ->
+                limit to songs.filter { it.duration in 60_000..limit }
+                    .sortedBy { it.duration }
+                    .take(30)
+                    .shuffled()
+                    .take(20)
+            }
+        if (shortPick != null && shortPick.second.isNotEmpty()) {
+            val (shortLimit, shortTracks) = shortPick
+            cards.add(
+                RecommendCard(
+                    title = com.xiaowei.player.i18n.Strings.get("recommend_short_title"),
+                    subtitle = if (shortLimit == 3 * 60_000) {
+                        com.xiaowei.player.i18n.Strings.get("recommend_short_subtitle", shortTracks.size)
+                    } else {
+                        com.xiaowei.player.i18n.Strings.get("recommend_short_subtitle_n", shortTracks.size, shortLimit / 60_000)
+                    },
+                    songs = shortTracks
+                )
+            )
+        }
+
         return cards
     }
 

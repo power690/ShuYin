@@ -13,7 +13,6 @@ media3 = "1.5.1"
 media = "1.7.0"
 coil = "2.7.0"
 mp3agic = "0.9.1"
-room = "2.7.1"
 checkerQual = "3.37.0"
 okhttp = "4.12.0"
 backdrop = "2.0.1"
@@ -41,9 +40,6 @@ androidx-media3-common = { group = "androidx.media3", name = "media3-common", ve
 androidx-media = { group = "androidx.media", name = "media", version.ref = "media" }
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
 mp3agic = { group = "com.mpatric", name = "mp3agic", version.ref = "mp3agic" }
-androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
-androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
-androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 checker-qual = { group = "org.checkerframework", name = "checker-qual", version.ref = "checkerQual" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "backdrop" }
@@ -56,4 +52,3 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
-room = { id = "androidx.room", version.ref = "room" }

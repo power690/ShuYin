@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.xiaowei.player.data.DarkModePrefs
 import com.xiaowei.player.data.LyricsParser
 import com.xiaowei.player.data.SetupWizardPrefs
@@ -56,7 +57,12 @@ import com.xiaowei.player.ui.ShuYinApp
 import com.xiaowei.player.ui.screens.SetupWizardScreen
 import com.xiaowei.player.ui.screens.UpdateCheckerHost
 import com.xiaowei.player.ui.theme.ZMusicTheme
+import android.widget.Toast
+import com.xiaowei.player.i18n.Strings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 private const val SHOW_LOGIN_COUNTDOWN_OVERLAY = false
@@ -66,6 +72,10 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
     private var showSplash by mutableStateOf(true)
+
+    private var festivalSplash by mutableStateOf(false)
+
+    private var newYearSplash by mutableStateOf(false)
 
     private var showSetupWizard by mutableStateOf(false)
 
@@ -81,6 +91,27 @@ class MainActivity : ComponentActivity() {
 
     private var cachedLyrics: List<DesktopLyricService.FloatingLyricLine> = emptyList()
     private var cachedLyricSongId: Long = -1L
+
+    private var pendingDeleteSong: com.xiaowei.player.data.Song? = null
+
+    private val deleteRequestLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val song = pendingDeleteSong ?: return@registerForActivityResult
+        pendingDeleteSong = null
+        if (result.resultCode == RESULT_OK) onSongDeleted(song)
+    }
+
+    private fun onSongDeleted(song: com.xiaowei.player.data.Song) {
+        val manager = viewModel.playerManager
+        manager.playlist.indices
+            .filter { manager.playlist[it].source == song.source && manager.playlist[it].id == song.id }
+            .sortedDescending()
+            .forEach { manager.removeFromQueue(it) }
+        viewModel.removeFavorites(listOf(song.id))
+        viewModel.refresh(song.source == "webdav")
+        Toast.makeText(this, Strings.get("song_delete_done", song.title), Toast.LENGTH_SHORT).show()
+    }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -165,6 +196,25 @@ class MainActivity : ComponentActivity() {
 
         showSplash = savedInstanceState == null
 
+        festivalSplash = showSplash && com.xiaowei.player.data.SpringFestivalSplash.isActive(Locale.getDefault())
+
+        newYearSplash = showSplash && com.xiaowei.player.data.InternationalNewYearSplash.isActive(Locale.getDefault())
+
+        if (showSplash) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                val serverMillis = com.xiaowei.player.data.ServerTimeClient.fetchEpochMillis(3000L) ?: return@launch
+                val locale = Locale.getDefault()
+                val serverActive = com.xiaowei.player.data.SpringFestivalSplash.isActive(locale, serverMillis)
+                val serverNewYear = com.xiaowei.player.data.InternationalNewYearSplash.isActive(locale, serverMillis)
+                withContext(Dispatchers.Main) {
+                    if (showSplash) {
+                        festivalSplash = serverActive
+                        newYearSplash = serverNewYear
+                    }
+                }
+            }
+        }
+
         showSetupWizard = !setupWizardPrefs.wizardCompleted
 
         isSystemDarkTheme = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -215,6 +265,10 @@ class MainActivity : ComponentActivity() {
         }
         if (!showSetupWizard) {
             checkPermissionAndLoad()
+        }
+
+        lifecycleScope.launch {
+            viewModel.library.collect { (application as ShuYinApp).publishLibrary(it) }
         }
 
         setContent {
@@ -282,6 +336,21 @@ class MainActivity : ComponentActivity() {
                                 playerPlaylist = viewModel.playerManager.playlist,
                                 onPlaySong = { song, list -> viewModel.playAllFrom(list, song) },
                                 onAddSong = { song -> viewModel.addToQueue(song) },
+                                onDeleteSong = { song ->
+                                    lifecycleScope.launch {
+                                        when (val result = withContext(Dispatchers.IO) { viewModel.requestDeleteSong(song) }) {
+                                            MainViewModel.DeleteResult.Done -> onSongDeleted(song)
+                                            is MainViewModel.DeleteResult.NeedsConsent -> {
+                                                pendingDeleteSong = song
+                                                deleteRequestLauncher.launch(
+                                                    androidx.activity.result.IntentSenderRequest.Builder(result.intentSender).build()
+                                                )
+                                            }
+                                            MainViewModel.DeleteResult.Failed ->
+                                                Toast.makeText(this@MainActivity, Strings.get("song_delete_failed"), Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
                                 onRefresh = {
 
                                     if (com.xiaowei.player.data.WebDavPrefs.get(this@MainActivity).activeAccount() != null) {
@@ -338,6 +407,15 @@ class MainActivity : ComponentActivity() {
                             visible = showSplash,
                             exit = fadeOut(animationSpec = tween(durationMillis = 300))
                         ) {
+                            val splashBitmap = remember(festivalSplash, newYearSplash, effectiveDark, currentOrientation) {
+                                val resId = when {
+                                    festivalSplash -> if (effectiveDark) R.drawable.splash_cny_dark else R.drawable.splash_cny_light
+                                    newYearSplash -> if (effectiveDark) R.drawable.splash_ny_dark else R.drawable.splash_ny_light
+                                    effectiveDark -> R.drawable.splash_dark
+                                    else -> R.drawable.splash_light
+                                }
+                                (ContextCompat.getDrawable(this@MainActivity, resId) as android.graphics.drawable.BitmapDrawable).bitmap
+                            }
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -349,17 +427,13 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                     .background(
-                                        if (effectiveDark) Color(0xFF16161E) else Color(0xFFFCE7DA)
+                                        if (festivalSplash || newYearSplash) Color(
+                                            splashBitmap.getPixel(0, splashBitmap.height / 2)
+                                        ) else if (effectiveDark) Color(0xFF16161E) else Color(0xFFFCE7DA)
                                     )
                             ) {
-                                val splashBitmap = remember(effectiveDark, currentOrientation) {
-                                    (ContextCompat.getDrawable(
-                                        this@MainActivity,
-                                        if (effectiveDark) R.drawable.splash_dark else R.drawable.splash_light
-                                    ) as android.graphics.drawable.BitmapDrawable).bitmap.asImageBitmap()
-                                }
                                 Image(
-                                    bitmap = splashBitmap,
+                                    bitmap = splashBitmap.asImageBitmap(),
                                     contentDescription = null,
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop

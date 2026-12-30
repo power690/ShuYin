@@ -83,6 +83,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 
 internal val LiquidGlassEnabled: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
 internal val LiquidGlassMidEffects: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -99,10 +102,14 @@ fun LiquidGlassNavBar(
     onTabSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
     forceFrosted: Boolean = false,
-    onTabReselected: (Int) -> Unit = {}
+    onTabReselected: (Int) -> Unit = {},
+    topStyle: Boolean = false
 ) {
-    val barShape = RoundedCornerShape(30.dp)
-    val pillShape = RoundedCornerShape(26.dp)
+    val barShape = RoundedCornerShape(if (topStyle) 26.dp else 30.dp)
+    val pillShape = RoundedCornerShape(if (topStyle) 22.dp else 26.dp)
+    val barHeight = if (topStyle) 52.dp else 62.dp
+    val selectorHeight = if (topStyle) 44.dp else 54.dp
+    val cornerRadius = if (topStyle) 22.dp else 26.dp
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() >= 0.5f
     val contentColor = if (isLightTheme) Color.Black else Color.White
     val fullEffects = !forceFrosted && LiquidGlassFullEffects
@@ -121,12 +128,33 @@ fun LiquidGlassNavBar(
     BoxWithConstraints(
         modifier
             .padding(horizontal = 20.dp)
-            .widthIn(max = 520.dp),
+            .widthIn(max = if (topStyle) 280.dp else 520.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         val density = LocalDensity.current
         val tabWidth = with(density) {
             (constraints.maxWidth.toFloat() - 8.dp.toPx()) / tabs.size
+        }
+        val innerWidth = with(density) { constraints.maxWidth - 8.dp.toPx() }
+        val iconWeight = if (topStyle) 0.62f else 1f
+        val tabWidths: List<Float> = if (iconWeight == 1f) {
+            List(tabs.size) { tabWidth }
+        } else {
+            val total = (tabs.size - 1) + iconWeight
+            List(tabs.size) { i ->
+                innerWidth * (if (i == tabs.lastIndex) iconWeight else 1f) / total
+            }
+        }
+        val tabLefts = List(tabs.size) { i -> (0 until i).sumOf { tabWidths[it].toDouble() }.toFloat() }
+        fun leftAt(value: Float): Float {
+            val index = value.toInt().fastCoerceIn(0, tabs.size - 1)
+            val next = tabLefts.getOrElse(index + 1) { tabLefts[index] }
+            return tabLefts[index] + (next - tabLefts[index]) * (value - index)
+        }
+        fun widthAt(value: Float): Float {
+            val index = value.toInt().fastCoerceIn(0, tabs.size - 1)
+            val next = tabWidths.getOrElse(index + 1) { tabWidths[index] }
+            return tabWidths[index] + (next - tabWidths[index]) * (value - index)
         }
         val maxStretchPx = with(density) { 22.dp.toPx() }
 
@@ -163,7 +191,7 @@ fun LiquidGlassNavBar(
                 valueRange = 0f..(tabs.size - 1).toFloat(),
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
-                pressedScale = 66f / 54f,
+                pressedScale = (selectorHeight.value + 12f) / selectorHeight.value,
                 onDragStarted = { dragMoved = false },
                 onDragStopped = {
                     val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabs.size - 1)
@@ -228,9 +256,14 @@ fun LiquidGlassNavBar(
                 position = { size, _ ->
                     val spill = stretchOffset.value.x * 0.5f
                     val spillY = stretchOffset.value.y * 0.5f
+                    val centerX = if (iconWeight == 1f) {
+                        (dampedDragAnimation.value + 0.5f) * tabWidth
+                    } else {
+                        leftAt(dampedDragAnimation.value) + widthAt(dampedDragAnimation.value) / 2f
+                    }
                     Offset(
-                        if (isLtr) (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset + spill
-                        else size.width - (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset + spill,
+                        if (isLtr) centerX + panelOffset + spill
+                        else size.width - centerX + panelOffset + spill,
                         size.height / 2f + spillY
                     )
                 }
@@ -256,7 +289,11 @@ fun LiquidGlassNavBar(
                     index = index,
                     contentColor = contentColor,
                     selectedColor = selectedContentColor,
-                    selectorPosition = selectorPosition
+                    selectorPosition = selectorPosition,
+                    topStyle = topStyle,
+                    iconOnly = topStyle && index == tabs.lastIndex,
+                    cornerRadius = cornerRadius,
+                    weight = if (topStyle && index == tabs.lastIndex) iconWeight else 1f
                 )
             }
         }
@@ -264,7 +301,7 @@ fun LiquidGlassNavBar(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(62.dp)
+                .height(barHeight)
                 .graphicsLayer {
                     val ox = stretchOffset.value.x
                     val oy = stretchOffset.value.y
@@ -314,7 +351,7 @@ fun LiquidGlassNavBar(
                     onDrawSurface = { drawRect(containerColor) }
                 )
                 .then(interactiveHighlight.modifier)
-                .height(62.dp)
+                .height(barHeight)
                 .fillMaxWidth()
                 .padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -352,7 +389,7 @@ fun LiquidGlassNavBar(
                         onDrawSurface = { drawRect(containerColor) }
                     )
                     .then(interactiveHighlight.modifier)
-                    .height(54.dp)
+                    .height(selectorHeight)
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -365,8 +402,14 @@ fun LiquidGlassNavBar(
                 .padding(horizontal = 4.dp)
                 .graphicsLayer {
                     translationX =
-                        (if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
-                        else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset) +
+                        (if (iconWeight == 1f) {
+                            if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
+                            else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
+                        } else {
+                            val left = leftAt(dampedDragAnimation.value)
+                            if (isLtr) left + panelOffset
+                            else innerWidth - left - size.width + panelOffset
+                        }) +
                                 stretchOffset.value.x * 0.5f
                     translationY = stretchOffset.value.y * 0.55f
                 }
@@ -379,8 +422,8 @@ fun LiquidGlassNavBar(
                         val progress = dampedDragAnimation.pressProgress
                         if (fullEffects) {
                             lens(
-                                10.dp.toPx() * progress,
-                                14.dp.toPx() * progress,
+                                (if (topStyle) 8.dp else 10.dp).toPx() * progress,
+                                (if (topStyle) 12.dp else 14.dp).toPx() * progress,
                                 chromaticAberration = true
                             )
                         } else if (midEffects) {
@@ -423,8 +466,18 @@ fun LiquidGlassNavBar(
                         drawRect(Color.Black.copy(alpha = 0.03f * progress))
                     }
                 )
-                .height(54.dp)
-                .fillMaxWidth(1f / tabs.size)
+                .height(selectorHeight)
+                .then(
+                    if (iconWeight == 1f) {
+                        Modifier.fillMaxWidth(1f / tabs.size)
+                    } else {
+                        Modifier.layout { measurable, constraints ->
+                            val width = widthAt(dampedDragAnimation.value).fastRoundToInt().coerceAtLeast(1)
+                            val placeable = measurable.measure(Constraints.fixed(width, constraints.maxHeight))
+                            layout(width, constraints.maxHeight) { placeable.place(0, 0) }
+                        }
+                    }
+                )
         )
         }
     }
@@ -438,13 +491,48 @@ private fun RowScope.LiquidGlassNavBarTab(
     index: Int,
     contentColor: Color,
     selectedColor: Color,
-    selectorPosition: () -> Float
+    selectorPosition: () -> Float,
+    topStyle: Boolean = false,
+    iconOnly: Boolean = false,
+    cornerRadius: Dp = 26.dp,
+    weight: Float = 1f
 ) {
     val scale = LocalLiquidGlassTabScale.current
     val pillClipPath = remember { Path() }
+    val render: @Composable (Color, Modifier) -> Unit = when {
+        iconOnly -> { color, modifier ->
+            Box(modifier, contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+        topStyle -> { color, modifier ->
+            Box(modifier, contentAlignment = Alignment.Center) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = color,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+        else -> { color, modifier ->
+            NavBarTabContent(
+                icon = icon,
+                label = label,
+                color = color,
+                modifier = modifier
+            )
+        }
+    }
     Box(
         Modifier
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(cornerRadius))
             .clickable(
                 interactionSource = null,
                 indication = null,
@@ -452,13 +540,12 @@ private fun RowScope.LiquidGlassNavBarTab(
                 onClick = onClick
             )
             .fillMaxHeight()
-            .weight(1f)
+            .weight(weight),
+        contentAlignment = Alignment.Center
     ) {
-        NavBarTabContent(
-            icon = icon,
-            label = label,
-            color = contentColor,
-            modifier = Modifier
+        render(
+            contentColor,
+            Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     val tabScale = scale()
@@ -466,11 +553,9 @@ private fun RowScope.LiquidGlassNavBarTab(
                     scaleY = tabScale
                 }
         )
-        NavBarTabContent(
-            icon = icon,
-            label = label,
-            color = selectedColor,
-            modifier = Modifier
+        render(
+            selectedColor,
+            Modifier
                 .matchParentSize()
                 .graphicsLayer {
                     val tabScale = scale()
@@ -491,7 +576,7 @@ private fun RowScope.LiquidGlassNavBarTab(
                         val right = rawRight.coerceIn(0f, tabWidthPx)
                         if (right > left) {
                             val maxRadius = minOf(
-                                26.dp.toPx(),
+                                cornerRadius.toPx(),
                                 size.height / 2f,
                                 (right - left) / 2f
                             )
@@ -559,3 +644,4 @@ private fun NavBarTabContent(
         )
     }
 }
+

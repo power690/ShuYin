@@ -95,6 +95,7 @@ import com.xiaowei.player.data.LocalePrefs
 import com.xiaowei.player.data.ThemePrefs
 import com.xiaowei.player.i18n.Strings
 import com.xiaowei.player.ui.components.M3ExpressiveSwitch
+import com.xiaowei.player.ui.components.pageContentWidth
 import com.xiaowei.player.ui.theme.PRESET_THEME_COLORS
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -498,7 +499,6 @@ fun SetupWizardScreen(onFinish: (File?) -> Unit) {
     ) {
     Column(
         modifier = Modifier
-            .fillMaxWidth()
             .statusBarsPadding()
     ) {
         WizardStepDots(step = step, pageCount = pageCount)
@@ -545,6 +545,10 @@ fun SetupWizardScreen(onFinish: (File?) -> Unit) {
             }
         }
 
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
         WizardBottomBar(
             step = step,
             pageCount = pageCount,
@@ -559,6 +563,7 @@ fun SetupWizardScreen(onFinish: (File?) -> Unit) {
             },
             onFinish = { onFinish(pendingBackup) }
         )
+        }
     }
     }
 }
@@ -1045,13 +1050,19 @@ private fun WizardBottomBar(
     onFinish: () -> Unit
 ) {
     val isLast = step == pageCount - 1
+    val wideConfiguration = androidx.compose.ui.platform.LocalConfiguration.current
+    val wideLandscape = wideConfiguration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+            wideConfiguration.smallestScreenWidthDp >= 600
     Row(
         modifier = Modifier
-            .fillMaxWidth()
+            .pageContentWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .navigationBarsPadding(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (wideLandscape) 24.dp else 10.dp)
     ) {
+        if (step == 0 && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) {
+            Spacer(Modifier.weight(1f))
+        }
         if (step > 0) {
             Button(
                 onClick = onPrev,

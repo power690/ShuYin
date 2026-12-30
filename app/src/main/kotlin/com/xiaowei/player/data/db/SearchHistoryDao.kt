@@ -1,28 +1,28 @@
 package com.xiaowei.player.data.db
 
-import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.Query
+import com.xiaowei.player.data.xi.XiStore
+import com.xiaowei.player.data.xi.decodeSearchHistory
+import com.xiaowei.player.data.xi.encode
 
-@Dao
-interface SearchHistoryDao {
+class SearchHistoryDao(private val db: AppDatabase) {
 
-    @Query("SELECT keyword FROM search_history ORDER BY addedAt DESC LIMIT 10")
-    suspend fun getRecent(): List<String>
+    suspend fun getRecent(): List<String> = getRecentSync()
 
-    @Query("SELECT keyword FROM search_history ORDER BY addedAt DESC LIMIT 10")
-    fun getRecentSync(): List<String>
+    fun getRecentSync(): List<String> =
+        db.list(XiStore.TABLE_SEARCH_HISTORY) { decodeSearchHistory(it) }
+            .sortedByDescending { it.addedAt }
+            .take(10)
+            .map { it.keyword }
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(entity: SearchHistoryEntity)
+    suspend fun insert(entity: SearchHistoryEntity) = insertSync(entity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insertSync(entity: SearchHistoryEntity)
+    fun insertSync(entity: SearchHistoryEntity) {
+        db.write(XiStore.TABLE_SEARCH_HISTORY, entity.keyword, entity.encode())
+    }
 
-    @Query("DELETE FROM search_history")
-    suspend fun clear()
+    suspend fun clear() = clearSync()
 
-    @Query("DELETE FROM search_history")
-    fun clearSync()
+    fun clearSync() {
+        db.clear(XiStore.TABLE_SEARCH_HISTORY)
+    }
 }

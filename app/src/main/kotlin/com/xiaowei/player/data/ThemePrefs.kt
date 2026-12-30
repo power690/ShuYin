@@ -1,5 +1,6 @@
 package com.xiaowei.player.data
 
+import com.xiaowei.player.data.xi.XiPrefs
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.mutableStateOf
@@ -8,7 +9,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 class ThemePrefs private constructor(context: Context) {
 
     private val prefs: SharedPreferences =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        XiPrefs.get(context, PREFS_NAME)
 
     val themeColorIndexState = mutableStateOf(prefs.getInt(KEY_THEME_COLOR_INDEX, DEFAULT_THEME_COLOR_INDEX))
     val dynamicColorEnabledState = mutableStateOf(

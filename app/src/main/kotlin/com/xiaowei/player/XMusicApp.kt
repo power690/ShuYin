@@ -21,6 +21,9 @@ import com.xiaowei.player.i18n.Strings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
@@ -48,10 +51,18 @@ class ShuYinApp :
     @Volatile
     var operationSequence: Long = 0L
 
+    private val _sharedLibrary = MutableStateFlow<LibraryState?>(null)
+    val sharedLibrary: StateFlow<LibraryState?> = _sharedLibrary.asStateFlow()
+    val expandPlayerRequest = MutableStateFlow(0)
+
     private val musicRepository by lazy { MusicRepository(this) }
     private val webDavMusicSource by lazy { WebDavMusicSource(this) }
 
     var onNotificationToggleFavorite: ((Long) -> Unit)? = null
+
+    fun publishLibrary(state: LibraryState) {
+        _sharedLibrary.value = state
+    }
 
     override fun onCreate() {
         super.onCreate()

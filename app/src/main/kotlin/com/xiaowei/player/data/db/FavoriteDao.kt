@@ -1,40 +1,36 @@
 package com.xiaowei.player.data.db
 
-import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.Query
+import com.xiaowei.player.data.xi.XiStore
+import com.xiaowei.player.data.xi.decodeFavorite
+import com.xiaowei.player.data.xi.encode
 
-@Dao
-interface FavoriteDao {
+class FavoriteDao(private val db: AppDatabase) {
 
-    @Query("SELECT songId FROM favorites")
-    suspend fun getAllSongIds(): List<Long>
+    suspend fun getAllSongIds(): List<Long> = getAllSongIdsSync()
 
-    @Query("SELECT songId FROM favorites")
-    fun getAllSongIdsSync(): List<Long>
+    fun getAllSongIdsSync(): List<Long> =
+        db.list(XiStore.TABLE_FAVORITES) { decodeFavorite(it).songId }
 
-    @Query("SELECT EXISTS(SELECT 1 FROM favorites WHERE songId = :songId)")
-    suspend fun isFavorite(songId: Long): Boolean
+    suspend fun isFavorite(songId: Long): Boolean = isFavoriteSync(songId)
 
-    @Query("SELECT EXISTS(SELECT 1 FROM favorites WHERE songId = :songId)")
-    fun isFavoriteSync(songId: Long): Boolean
+    fun isFavoriteSync(songId: Long): Boolean =
+        db.read(XiStore.TABLE_FAVORITES, songId.toString()) != null
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(entity: FavoriteEntity)
+    suspend fun insert(entity: FavoriteEntity) = insertSync(entity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insertSync(entity: FavoriteEntity)
+    fun insertSync(entity: FavoriteEntity) {
+        db.write(XiStore.TABLE_FAVORITES, entity.songId.toString(), entity.encode())
+    }
 
-    @Query("DELETE FROM favorites WHERE songId = :songId")
-    suspend fun delete(songId: Long)
+    suspend fun delete(songId: Long) = deleteSync(songId)
 
-    @Query("DELETE FROM favorites WHERE songId = :songId")
-    fun deleteSync(songId: Long)
+    fun deleteSync(songId: Long) {
+        db.delete(XiStore.TABLE_FAVORITES, songId.toString())
+    }
 
-    @Query("DELETE FROM favorites")
-    suspend fun clear()
+    suspend fun clear() = clearSync()
 
-    @Query("DELETE FROM favorites")
-    fun clearSync()
+    fun clearSync() {
+        db.clear(XiStore.TABLE_FAVORITES)
+    }
 }

@@ -126,6 +126,14 @@ class UserProfileRepository(private val context: Context, private val db: AppDat
         return if (entity.loginStreak >= SUPREME_LOGIN_DAYS) UserLevel.SUPREME else UserLevel.ADVANCED
     }
 
+    private fun displayStreak(entity: UserProfileEntity?): Int {
+        val streak = entity?.loginStreak ?: 0
+        if (streak <= 0 || streak >= SUPREME_LOGIN_DAYS) return streak
+        val last = entity?.lastLoginDay ?: return 0
+        val today = dayIndexFromEpoch(System.currentTimeMillis())
+        return if (last >= today || today - last == 1L) streak else 0
+    }
+
     fun getSync(): UserProfile {
         val entity = dao.getSync()
         val level = resolveLevel(entity)
@@ -133,7 +141,7 @@ class UserProfileRepository(private val context: Context, private val db: AppDat
         val avatar = entity?.avatarUri
             ?.let { runCatching { Uri.parse(it) }.getOrNull() }
             ?.let { resolveAvatar(context, it) }
-        return UserProfile(name = name, avatarUri = avatar, level = level, loginStreak = entity?.loginStreak ?: 0, hasCustomName = !entity?.name.isNullOrBlank())
+        return UserProfile(name = name, avatarUri = avatar, level = level, loginStreak = displayStreak(entity), hasCustomName = !entity?.name.isNullOrBlank())
     }
 
     suspend fun get(): UserProfile {
@@ -143,7 +151,7 @@ class UserProfileRepository(private val context: Context, private val db: AppDat
         val avatar = entity?.avatarUri
             ?.let { runCatching { Uri.parse(it) }.getOrNull() }
             ?.let { resolveAvatar(context, it) }
-        return UserProfile(name = name, avatarUri = avatar, level = level, loginStreak = entity?.loginStreak ?: 0, hasCustomName = !entity?.name.isNullOrBlank())
+        return UserProfile(name = name, avatarUri = avatar, level = level, loginStreak = displayStreak(entity), hasCustomName = !entity?.name.isNullOrBlank())
     }
 
     fun saveNameSync(name: String) {

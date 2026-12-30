@@ -8,7 +8,7 @@ target_link_libraries(native-blur
     log
     jnigraphics)
 
-target_link_options(native-blur PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_options(native-blur PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--gc-sections")
 
 set(ape_root ${CMAKE_CURRENT_SOURCE_DIR}/ape)
 set(maclib_root ${ape_root}/maclib)
@@ -89,7 +89,7 @@ add_library(apeJNI SHARED
     ${maclib_sources})
 
 target_compile_options(apeJNI PRIVATE -fexceptions -frtti)
-target_link_options(apeJNI PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_options(apeJNI PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--gc-sections")
 
 target_include_directories(apeJNI PRIVATE
     ${maclib_root}/Source/Shared
@@ -127,5 +127,17 @@ target_link_libraries(flacJNI PRIVATE
     FLAC
     ${android_log_lib})
 
-target_link_options(flacJNI PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_options(flacJNI PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--gc-sections")
 set_target_properties(flacJNI PROPERTIES CXX_STANDARD 11)
+
+add_library(xistore SHARED
+    xi/xi_crypto.cpp
+    xi/xi_engine.cpp
+    xi/xi_jni.cpp)
+
+target_link_libraries(xistore
+    android
+    log)
+
+target_link_options(xistore PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--gc-sections")
+set_target_properties(xistore PROPERTIES CXX_STANDARD 17)

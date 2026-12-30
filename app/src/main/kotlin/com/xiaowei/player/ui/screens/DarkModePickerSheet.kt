@@ -64,7 +64,7 @@ fun DarkModePickerSheet(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         scrimColor = Color.Black.copy(alpha = 0.5f),
         dragHandle = null,
-        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top) }
+        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom) }
     ) {
         EdgeToEdgeSheetWindow()
         Column(

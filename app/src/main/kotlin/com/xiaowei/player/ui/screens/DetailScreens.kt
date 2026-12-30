@@ -364,6 +364,7 @@ fun ArtistDetailScreen(
     playerState: MusicPlayerManager.PlayerState,
     onPlaySong: (Song, List<Song>) -> Unit,
     onAddSong: (Song) -> Unit,
+    onLongPressSong: (Song) -> Unit = {},
     onBack: () -> Unit,
     onOpenAlbum: (Long) -> Unit,
     onOpenPlayer: () -> Unit
@@ -510,7 +511,8 @@ fun ArtistDetailScreen(
                         if (playerState.currentSong?.id == song.id) onOpenPlayer()
                         else onPlaySong(song, sortedSongs)
                     },
-                    onAdd = { onAddSong(song) }
+                    onAdd = { onAddSong(song) },
+                    onLongClick = { onLongPressSong(song) }
                 )
             }
             }
@@ -526,6 +528,7 @@ fun AlbumDetailScreen(
     playerState: MusicPlayerManager.PlayerState,
     onPlaySong: (Song, List<Song>) -> Unit,
     onAddSong: (Song) -> Unit,
+    onLongPressSong: (Song) -> Unit = {},
     onBack: () -> Unit,
     onOpenPlayer: () -> Unit
 ) {
@@ -650,7 +653,8 @@ fun AlbumDetailScreen(
                         if (playerState.currentSong?.id == song.id) onOpenPlayer()
                         else onPlaySong(song, sortedSongs)
                     },
-                    onAdd = { onAddSong(song) }
+                    onAdd = { onAddSong(song) },
+                    onLongClick = { onLongPressSong(song) }
                 )
             }
             }

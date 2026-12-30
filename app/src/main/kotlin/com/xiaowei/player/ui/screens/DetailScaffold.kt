@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.xiaowei.player.i18n.Strings
 import com.xiaowei.player.ui.components.BlurTopBarLayout
 import com.xiaowei.player.ui.components.blurTopBar
+import com.xiaowei.player.ui.components.pageContentWidth
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
@@ -99,7 +100,7 @@ fun DetailScaffold(
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .pageContentWidth()
                         .verticalScroll(scrollState)
                         .padding(top = topBarHeight, bottom = bottomPadding)
                 ) {

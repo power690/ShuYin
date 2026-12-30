@@ -51,6 +51,7 @@ import com.xiaowei.player.R
 import com.xiaowei.player.data.ThemePrefs
 import com.xiaowei.player.i18n.Strings
 import com.xiaowei.player.ui.LiquidGlassNavBar
+import com.xiaowei.player.ui.components.pageContentWidth
 
 private data class MaterialTab(val labelKey: String, val icon: ImageVector)
 
@@ -71,7 +72,7 @@ fun MaterialSettingsScreen(onBack: () -> Unit) {
     ) {
         Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .pageContentWidth()
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .statusBarsPadding()
     ) {

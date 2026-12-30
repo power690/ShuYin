@@ -1,10 +1,13 @@
 package com.xiaowei.player.data
 
+import com.xiaowei.player.data.xi.XiPrefs
 import android.content.Context
-import android.content.SharedPreferences
+import android.os.Build
 import androidx.compose.runtime.mutableStateOf
+import com.xiaowei.player.data.db.WebDavAccountEntity
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 
 data class WebDavAccount(
@@ -37,12 +40,15 @@ class WebDavPrefs private constructor(context: Context) {
 
     private val appContext = context.applicationContext
 
-    private val prefs: SharedPreferences =
-        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val dao = com.xiaowei.player.data.db.AppDatabase.get(appContext).webDavAccountDao()
+
+    init {
+        migrateLegacyPrefs()
+    }
 
     val accountsState = mutableStateOf(loadAccounts())
 
-    val activeIdState = mutableStateOf(prefs.getString(KEY_ACTIVE_ID, null))
+    val activeIdState = mutableStateOf(dao.getActiveIdSync())
 
     val accounts: List<WebDavAccount>
         get() = accountsState.value
@@ -107,11 +113,35 @@ class WebDavPrefs private constructor(context: Context) {
 
     private fun setActiveId(accountId: String?) {
         activeIdState.value = accountId
-        prefs.edit().putString(KEY_ACTIVE_ID, accountId).apply()
+        dao.setActiveSync(accountId)
     }
 
     private fun loadAccounts(): List<WebDavAccount> {
-        val raw = prefs.getString(KEY_ACCOUNTS, null) ?: return emptyList()
+        return dao.getAllSync().map { it.toAccount() }
+    }
+
+    private fun persistAccounts(accounts: List<WebDavAccount>) {
+        val activeId = activeIdState.value
+        dao.replaceAllSync(accounts.mapIndexed { index, account -> account.toEntity(index, account.id == activeId) })
+    }
+
+    private fun migrateLegacyPrefs() {
+        val prefs = XiPrefs.get(appContext, LEGACY_PREFS_NAME)
+        if (prefs.all.isEmpty()) return
+        val accounts = loadLegacyAccounts(prefs)
+        val activeId = prefs.getString(LEGACY_KEY_ACTIVE_ID, null)
+        try {
+            if (accounts.isNotEmpty() && dao.countSync() == 0) {
+                dao.replaceAllSync(accounts.mapIndexed { index, account -> account.toEntity(index, account.id == activeId) })
+            }
+            prefs.edit().clear().commit()
+            XiPrefs.delete(appContext, LEGACY_PREFS_NAME)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun loadLegacyAccounts(prefs: android.content.SharedPreferences): List<WebDavAccount> {
+        val raw = prefs.getString(LEGACY_KEY_ACCOUNTS, null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
             (0 until arr.length()).mapNotNull { i ->
@@ -130,25 +160,34 @@ class WebDavPrefs private constructor(context: Context) {
         }
     }
 
-    private fun persistAccounts(accounts: List<WebDavAccount>) {
-        val arr = JSONArray()
-        for (account in accounts) {
-            arr.put(JSONObject().apply {
-                put("id", account.id)
-                put("name", account.name)
-                put("url", account.url)
-                put("username", account.username)
-                put("password", account.password)
-                put("path", account.path)
-            })
-        }
-        prefs.edit().putString(KEY_ACCOUNTS, arr.toString()).apply()
+    private fun WebDavAccount.toEntity(index: Int, active: Boolean): WebDavAccountEntity {
+        return WebDavAccountEntity(
+            id = id,
+            name = name,
+            url = url,
+            username = username,
+            password = password,
+            path = path,
+            isActive = active,
+            sortOrder = index
+        )
+    }
+
+    private fun WebDavAccountEntity.toAccount(): WebDavAccount {
+        return WebDavAccount(
+            id = id,
+            name = name,
+            url = url,
+            username = username,
+            password = password,
+            path = path
+        )
     }
 
     companion object {
-        private const val PREFS_NAME = "webdav_prefs"
-        private const val KEY_ACCOUNTS = "webdav_accounts"
-        private const val KEY_ACTIVE_ID = "webdav_active_id"
+        private const val LEGACY_PREFS_NAME = "webdav_prefs"
+        private const val LEGACY_KEY_ACCOUNTS = "webdav_accounts"
+        private const val LEGACY_KEY_ACTIVE_ID = "webdav_active_id"
 
         @Volatile
         private var instance: WebDavPrefs? = null

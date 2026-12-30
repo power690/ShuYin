@@ -576,15 +576,11 @@ class WebDavMusicSource(private val context: Context) {
         return text.takeIf { it.isNotBlank() }
     }
 
-    private fun cacheFile(account: WebDavAccount): File {
-        return File(context.filesDir, CACHE_PREFIX + account.id.take(8))
-    }
-
     private fun loadCache(account: WebDavAccount): Map<String, CacheEntry> {
         try {
-            val file = cacheFile(account)
-            if (!file.exists() || file.length() == 0L) return emptyMap()
-            DataInputStream(BufferedInputStream(FileInputStream(file), 65536)).use { dis ->
+            val input = com.xiaowei.player.data.db.AppDatabase.get(context)
+                .openCacheStream(account.id.take(8)) ?: return emptyMap()
+            DataInputStream(BufferedInputStream(input, 65536)).use { dis ->
                 if (dis.readInt() != CACHE_MAGIC || dis.readInt() != CACHE_VERSION) return emptyMap()
                 val count = dis.readInt()
                 if (count < 0 || count > 100_000) return emptyMap()
@@ -608,9 +604,8 @@ class WebDavMusicSource(private val context: Context) {
     private fun saveCache(account: WebDavAccount, songs: List<Song>, files: List<DavFileEntry>) {
         try {
             val stats = files.associate { it.url to it }
-            val target = cacheFile(account)
-            val tmp = File(target.parentFile, target.name + ".tmp")
-            DataOutputStream(BufferedOutputStream(FileOutputStream(tmp), 65536)).use { dos ->
+            val bytes = ByteArrayOutputStream(65536)
+            DataOutputStream(bytes).use { dos ->
                 dos.writeInt(CACHE_MAGIC)
                 dos.writeInt(CACHE_VERSION)
                 dos.writeInt(songs.size)
@@ -622,9 +617,8 @@ class WebDavMusicSource(private val context: Context) {
                     writeSong(dos, song)
                 }
             }
-            if (!tmp.renameTo(target)) {
-                tmp.delete()
-            }
+            com.xiaowei.player.data.db.AppDatabase.get(context)
+                .writeCache(account.id.take(8), bytes.toByteArray())
         } catch (_: Exception) {
         }
     }
@@ -750,7 +744,7 @@ class WebDavMusicSource(private val context: Context) {
         private const val SCAN_PARALLELISM = 8
         private const val CACHE_MAGIC = 0x57444156
         private const val CACHE_VERSION = 5
-        private const val CACHE_PREFIX = ".webdav_scan_cache_"
+        internal const val CACHE_PREFIX = ".webdav_scan_cache_"
         private const val FLAC_HEAD_FIRST = 4096
         private const val FLAC_HEAD_MAX = 2097152
         private const val MP3_HEAD_FIRST = 65536

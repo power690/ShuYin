@@ -69,6 +69,10 @@ import com.xiaowei.player.data.ArtistCoverPrefs
 import com.xiaowei.player.data.LibraryGridPrefs
 import com.xiaowei.player.data.Song
 import com.xiaowei.player.i18n.Strings
+import com.xiaowei.player.navkit.OneShotCapture
+import com.xiaowei.player.navkit.OneShotSource
+import com.xiaowei.player.navkit.OneShotTransition
+import com.xiaowei.player.navkit.oneShotCapture
 import com.xiaowei.player.player.MusicPlayerManager
 import com.xiaowei.player.ui.components.BlurTopBarLayout
 import com.xiaowei.player.ui.components.ColumnsButton
@@ -82,6 +86,9 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.BoxWithConstraints
+import kotlin.math.max
+import com.xiaowei.player.ui.pagerHandoff
 
 private enum class LibraryTab(val labelKey: String) {
     Songs("library_songs"),
@@ -96,9 +103,11 @@ fun LibraryScreen(
     playerState: MusicPlayerManager.PlayerState,
     onPlaySong: (Song, List<Song>) -> Unit,
     onAddSong: (Song) -> Unit,
+    onLongPressSong: (Song) -> Unit = {},
+    topNavMode: Boolean = false,
     onSearch: (String) -> Unit,
-    onOpenArtist: (String) -> Unit,
-    onOpenAlbum: (Long) -> Unit,
+    onOpenArtist: (String, OneShotSource?) -> Unit,
+    onOpenAlbum: (Long, OneShotSource?) -> Unit,
     onOpenPlayer: () -> Unit,
     initialPage: Int = 0,
     onPageChanged: (Int) -> Unit = {},
@@ -121,6 +130,8 @@ fun LibraryScreen(
 
     val hazeState = rememberHazeState()
     val blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val oneShotSupported = remember { OneShotTransition.supported }
+    val captureWindow = (LocalContext.current as? android.app.Activity)?.window
     val gridPrefs = LibraryGridPrefs.get(LocalContext.current)
     val gridColumnCount = gridPrefs.gridColumnsState.value
     val songsListState = rememberLazyListState()
@@ -153,6 +164,7 @@ fun LibraryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
+                        .then(if (topNavMode) Modifier.padding(top = 72.dp) else Modifier)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -182,7 +194,11 @@ fun LibraryScreen(
         content = { topBarHeight ->
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pagerHandoff { x ->
+                        if (x < 0f) pagerState.currentPage < pagerState.pageCount - 1 else pagerState.currentPage > 0
+                    },
 
                 beyondViewportPageCount = 1
             ) { page ->
@@ -192,6 +208,7 @@ fun LibraryScreen(
                     playerState = playerState,
                     onPlaySong = onPlaySong,
                     onAddSong = onAddSong,
+                    onLongPressSong = onLongPressSong,
                     onOpenPlayer = onOpenPlayer,
                     hazeState = hazeState,
                     blurEnabled = blurSupported,
@@ -208,7 +225,9 @@ fun LibraryScreen(
                     columnCount = gridColumnCount,
                     onColumnCountChange = { gridPrefs.gridColumns = it },
                     topPadding = topBarHeight + 4.dp,
-                    bottomPadding = bottomPadding
+                    bottomPadding = bottomPadding,
+                    oneShotSupported = oneShotSupported,
+                    captureWindow = captureWindow
                 )
                 LibraryTab.Albums -> AlbumsPane(
                     library = library,
@@ -219,13 +238,16 @@ fun LibraryScreen(
                     columnCount = gridColumnCount,
                     onColumnCountChange = { gridPrefs.gridColumns = it },
                     topPadding = topBarHeight + 4.dp,
-                    bottomPadding = bottomPadding
+                    bottomPadding = bottomPadding,
+                    oneShotSupported = oneShotSupported,
+                    captureWindow = captureWindow
                 )
                 LibraryTab.Network -> SongsPane(
                     library = library,
                     playerState = playerState,
                     onPlaySong = onPlaySong,
                     onAddSong = onAddSong,
+                    onLongPressSong = onLongPressSong,
                     onOpenPlayer = onOpenPlayer,
                     hazeState = hazeState,
                     blurEnabled = blurSupported,
@@ -246,6 +268,7 @@ private fun SongsPane(
     playerState: MusicPlayerManager.PlayerState,
     onPlaySong: (Song, List<Song>) -> Unit,
     onAddSong: (Song) -> Unit,
+    onLongPressSong: (Song) -> Unit = {},
     onOpenPlayer: () -> Unit,
     hazeState: HazeState,
     blurEnabled: Boolean,
@@ -335,7 +358,8 @@ private fun SongsPane(
                     if (playerState.currentSong?.id == song.id) onOpenPlayer()
                     else onPlaySong(song, sortedSongs)
                 },
-                onAdd = { onAddSong(song) }
+                onAdd = { onAddSong(song) },
+                onLongClick = { onLongPressSong(song) }
             )
         }
     }
@@ -345,14 +369,16 @@ private fun SongsPane(
 @Composable
 private fun ArtistsPane(
     library: LibraryState,
-    onOpenArtist: (String) -> Unit,
+    onOpenArtist: (String, OneShotSource?) -> Unit,
     hazeState: HazeState,
     blurEnabled: Boolean,
     gridState: LazyGridState,
     columnCount: Int,
     onColumnCountChange: (Int) -> Unit,
     topPadding: Dp,
-    bottomPadding: Dp = 168.dp
+    bottomPadding: Dp = 168.dp,
+    oneShotSupported: Boolean = false,
+    captureWindow: android.view.Window? = null
 ) {
     val artists = library.filteredArtists
     if (artists.isEmpty()) {
@@ -369,9 +395,11 @@ private fun ArtistsPane(
         }
         return
     }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val gridColumns = max(columnCount, (maxWidth / 200.dp).toInt().coerceAtLeast(1))
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(columnCount),
+        columns = GridCells.Fixed(gridColumns),
         modifier = Modifier
             .fillMaxSize()
             .then(if (blurEnabled) Modifier.hazeSource(hazeState) else Modifier),
@@ -399,26 +427,34 @@ private fun ArtistsPane(
                     library.artistSongMap[artist.displayName]?.any { it.data == saved } == true
                 if (belongs) saved else artist.firstSongData
             }
+            val oneShot = if (oneShotSupported) remember { OneShotCapture(captureWindow) } else null
             LibraryArtistTile(
                 artist = artist,
                 coverPath = tileCoverPath,
-                onClick = { onOpenArtist(artist.displayName) }
+                oneShot = oneShot,
+                onClick = {
+                    oneShot?.capture { onOpenArtist(artist.displayName, it) }
+                        ?: onOpenArtist(artist.displayName, null)
+                }
             )
         }
+    }
     }
 }
 
 @Composable
 private fun AlbumsPane(
     library: LibraryState,
-    onOpenAlbum: (Long) -> Unit,
+    onOpenAlbum: (Long, OneShotSource?) -> Unit,
     hazeState: HazeState,
     blurEnabled: Boolean,
     gridState: LazyGridState,
     columnCount: Int,
     onColumnCountChange: (Int) -> Unit,
     topPadding: Dp,
-    bottomPadding: Dp = 168.dp
+    bottomPadding: Dp = 168.dp,
+    oneShotSupported: Boolean = false,
+    captureWindow: android.view.Window? = null
 ) {
     val albums = library.filteredAlbums
     if (albums.isEmpty()) {
@@ -435,9 +471,11 @@ private fun AlbumsPane(
         }
         return
     }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val gridColumns = max(columnCount, (maxWidth / 200.dp).toInt().coerceAtLeast(1))
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(columnCount),
+        columns = GridCells.Fixed(gridColumns),
         modifier = Modifier
             .fillMaxSize()
             .then(if (blurEnabled) Modifier.hazeSource(hazeState) else Modifier),
@@ -457,11 +495,17 @@ private fun AlbumsPane(
             key = { album -> album.id.toString() + "_" + album.displayName },
             contentType = { "album_tile" }
         ) { album ->
+            val oneShot = if (oneShotSupported) remember { OneShotCapture(captureWindow) } else null
             LibraryAlbumTile(
                 album = album,
-                onClick = { onOpenAlbum(album.id) }
+                oneShot = oneShot,
+                onClick = {
+                    oneShot?.capture { onOpenAlbum(album.id, it) }
+                        ?: onOpenAlbum(album.id, null)
+                }
             )
         }
+    }
     }
 }
 
@@ -516,6 +560,7 @@ private fun GridHeaderRow(
 fun LibraryArtistTile(
     artist: com.xiaowei.player.data.Artist,
     coverPath: String? = null,
+    oneShot: OneShotCapture? = null,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -532,6 +577,7 @@ fun LibraryArtistTile(
                 scaleX = scale
                 scaleY = scale
             }
+            .oneShotCapture(oneShot, 16.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(
                 interactionSource = interactionSource,
@@ -562,6 +608,7 @@ fun LibraryArtistTile(
 @Composable
 fun LibraryAlbumTile(
     album: com.xiaowei.player.data.Album,
+    oneShot: OneShotCapture? = null,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -578,6 +625,7 @@ fun LibraryAlbumTile(
                 scaleX = scale
                 scaleY = scale
             }
+            .oneShotCapture(oneShot, 16.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(
                 interactionSource = interactionSource,

@@ -1,5 +1,6 @@
 package com.xiaowei.player.data
 
+import com.xiaowei.player.data.xi.XiPrefs
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.mutableStateOf
@@ -7,7 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 class ArtistCoverPrefs private constructor(context: Context) {
 
     private val prefs: SharedPreferences =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        XiPrefs.get(context, PREFS_NAME)
 
     val selectionVersionState = mutableStateOf(0)
 

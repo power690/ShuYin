@@ -1,28 +1,25 @@
 package com.xiaowei.player.data.db
 
-import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.Query
+import com.xiaowei.player.data.xi.XiStore
+import com.xiaowei.player.data.xi.decodePlaybackState
+import com.xiaowei.player.data.xi.encode
 
-@Dao
-interface PlaybackStateDao {
+class PlaybackStateDao(private val db: AppDatabase) {
 
-    @Query("SELECT * FROM playback_state WHERE id = 0")
-    suspend fun get(): PlaybackStateEntity?
+    suspend fun get(): PlaybackStateEntity? = getSync()
 
-    @Query("SELECT * FROM playback_state WHERE id = 0")
-    fun getSync(): PlaybackStateEntity?
+    fun getSync(): PlaybackStateEntity? =
+        db.read(XiStore.TABLE_PLAYBACK_STATE, "0")?.let(::decodePlaybackState)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(entity: PlaybackStateEntity)
+    suspend fun upsert(entity: PlaybackStateEntity) = upsertSync(entity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun upsertSync(entity: PlaybackStateEntity)
+    fun upsertSync(entity: PlaybackStateEntity) {
+        db.write(XiStore.TABLE_PLAYBACK_STATE, "0", entity.encode())
+    }
 
-    @Query("DELETE FROM playback_state")
-    suspend fun clear()
+    suspend fun clear() = clearSync()
 
-    @Query("DELETE FROM playback_state")
-    fun clearSync()
+    fun clearSync() {
+        db.clear(XiStore.TABLE_PLAYBACK_STATE)
+    }
 }

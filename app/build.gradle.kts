@@ -1,8 +1,16 @@
+import java.io.FileInputStream
+import java.security.KeyStore
+
+fun signingAlias(storeFile: File): String {
+    val keyStore = KeyStore.getInstance("PKCS12")
+    FileInputStream(storeFile).use { keyStore.load(it, CharArray(0)) }
+    return keyStore.aliases().nextElement()
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
-    alias(libs.plugins.room)
 }
 
 android {
@@ -17,8 +25,8 @@ android {
         applicationId = "com.xiaowei.player"
         minSdk = 23
         targetSdk = 37
-        versionCode = 38
-        versionName = "3.4.0"
+        versionCode = 39
+        versionName = "3.5.0"
         vectorDrawables { useSupportLibrary = true }
 
         externalNativeBuild {
@@ -42,15 +50,29 @@ android {
         checkReleaseBuilds = false
     }
 
+    signingConfigs {
+        create("xiaowei") {
+            storeFile = file("xiaowei-signing.p12")
+            storePassword = ""
+            storeType = "PKCS12"
+            keyAlias = signingAlias(storeFile as File)
+            keyPassword = ""
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
             isDebuggable = true
             applicationIdSuffix = ".debug"
             manifestPlaceholders["appLabel"] = "鼠音测试版"
+            signingConfig = signingConfigs.getByName("xiaowei")
         }
         release {
-
+            signingConfig = signingConfigs.getByName("xiaowei")
             isMinifyEnabled = true
             isShrinkResources = true
 
@@ -81,6 +103,12 @@ android {
         buildConfig = true
     }
     packaging {
+        dex {
+            useLegacyPackaging = true
+        }
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "/META-INF/DEPENDENCIES"
@@ -90,6 +118,8 @@ android {
             excludes += "/kotlin/**"
             excludes += "/okhttp3/**"
             excludes += "/DebugProbesKt.bin"
+            excludes += "/META-INF/versions/9/previous-compilation-data.bin"
+            excludes += "/kotlin-tooling-metadata.json"
         }
 
     }
@@ -127,9 +157,6 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.mp3agic)
 
-    implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    ksp(libs.androidx.room.compiler)
 
     compileOnly(libs.checker.qual)
 
@@ -138,10 +165,7 @@ dependencies {
     implementation(libs.material.kolor)
     implementation(libs.androidx.palette.ktx)
     implementation(libs.haze)
+    implementation(files("libs/sharedview-kit-1.0.0.5.aar"))
 
     debugImplementation(libs.androidx.ui.tooling)
-}
-
-room {
-    schemaDirectory("$projectDir/schemas")
 }

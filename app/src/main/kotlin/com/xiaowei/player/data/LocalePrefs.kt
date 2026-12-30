@@ -1,5 +1,6 @@
 package com.xiaowei.player.data
 
+import com.xiaowei.player.data.xi.XiPrefs
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
@@ -11,7 +12,7 @@ class LocalePrefs private constructor(context: Context) {
     private val appContext = context.applicationContext
 
     private val prefs: SharedPreferences =
-        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        XiPrefs.get(appContext, PREFS_NAME)
 
     val languageCodeState = mutableStateOf<String?>(prefs.getString(KEY_LANGUAGE, null))
 

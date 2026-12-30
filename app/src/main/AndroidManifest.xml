@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-sdk tools:overrideLibrary="androidx.compose.material3.ripple,androidx.compose.material3" />
+    <uses-sdk tools:overrideLibrary="androidx.compose.material3.ripple,androidx.compose.material3,com.itgsa.animation.sharedview" />
 
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
 
@@ -51,6 +51,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".DetailActivity"
+            android:exported="false"
+            android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout|density"
+            android:theme="@style/Theme.ZMusic.Detail" />
 
         <service
             android:name=".player.PlaybackService"

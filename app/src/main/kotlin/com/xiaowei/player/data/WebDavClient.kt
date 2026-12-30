@@ -185,6 +185,19 @@ object WebDavClient {
         return 0L
     }
 
+    fun delete(account: WebDavAccount, url: String): Boolean {
+        val request = Request.Builder()
+            .url(url)
+            .method("DELETE", null)
+            .header("Authorization", account.authHeader())
+            .build()
+        return try {
+            client.newCall(request).execute().use { response -> response.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun requestHeaders(account: WebDavAccount): Map<String, String> {
         return mapOf("Authorization" to account.authHeader())
     }

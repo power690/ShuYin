@@ -1,22 +1,19 @@
 package com.xiaowei.player.data.db
 
-import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.Query
+import com.xiaowei.player.data.xi.XiStore
+import com.xiaowei.player.data.xi.decodeDesktopLyricSettings
+import com.xiaowei.player.data.xi.encode
 
-@Dao
-interface DesktopLyricSettingsDao {
+class DesktopLyricSettingsDao(private val db: AppDatabase) {
 
-    @Query("SELECT * FROM desktop_lyric_settings WHERE id = 0")
-    suspend fun get(): DesktopLyricSettingsEntity?
+    suspend fun get(): DesktopLyricSettingsEntity? = getSync()
 
-    @Query("SELECT * FROM desktop_lyric_settings WHERE id = 0")
-    fun getSync(): DesktopLyricSettingsEntity?
+    fun getSync(): DesktopLyricSettingsEntity? =
+        db.read(XiStore.TABLE_DESKTOP_LYRIC, "0")?.let(::decodeDesktopLyricSettings)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(entity: DesktopLyricSettingsEntity)
+    suspend fun upsert(entity: DesktopLyricSettingsEntity) = upsertSync(entity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun upsertSync(entity: DesktopLyricSettingsEntity)
+    fun upsertSync(entity: DesktopLyricSettingsEntity) {
+        db.write(XiStore.TABLE_DESKTOP_LYRIC, "0", entity.encode())
+    }
 }

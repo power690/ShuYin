@@ -1,8 +1,13 @@
 package com.xiaowei.player.ui.screens
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,6 +37,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -65,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.xiaowei.player.data.SUPREME_LOGIN_DAYS
 import com.xiaowei.player.data.UserProfileRepository
 import com.xiaowei.player.data.db.AppDatabase
 import com.xiaowei.player.i18n.Strings
@@ -132,7 +139,7 @@ private fun MineEntryCard(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(mineCardContainerColor())
             .clickable(
                 interactionSource = interactionSource,
@@ -187,6 +194,7 @@ private fun MineProfileCard(
     userName: String,
     avatarUri: Uri?,
     userLevel: UserProfileRepository.UserLevel,
+    loginStreak: Int,
     scale: Float,
     interactionSource: MutableInteractionSource,
     onLevelClick: () -> Unit,
@@ -200,14 +208,14 @@ private fun MineProfileCard(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(36.dp))
             .background(mineCardContainerColor())
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
                 onClick = onClick
             )
-            .padding(16.dp),
+            .padding(start = 28.dp, top = 16.dp, end = 16.dp, bottom = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val av = avatarUri
@@ -219,14 +227,16 @@ private fun MineProfileCard(
                     .build(),
                 contentDescription = Strings.get("mine_avatar"),
                 modifier = Modifier
-                    .size(56.dp)
+                    .offset(x = (-4).dp)
+                    .size(72.dp)
                     .clip(CircleShape),
                 contentScale = ContentScale.Crop
             )
         } else {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .offset(x = (-4).dp)
+                    .size(72.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
@@ -235,11 +245,11 @@ private fun MineProfileCard(
                     imageVector = Icons.Rounded.Person,
                     contentDescription = Strings.get("mine_avatar"),
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(44.dp)
                 )
             }
         }
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(18.dp))
         Column {
             Text(
                 text = userName,
@@ -282,6 +292,35 @@ private fun MineProfileCard(
                     modifier = Modifier.size(16.dp)
                 )
             }
+            AnimatedVisibility(
+                visible = userLevel == UserProfileRepository.UserLevel.ADVANCED,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = loginStreak.coerceIn(0, SUPREME_LOGIN_DAYS).toString() + "/" + SUPREME_LOGIN_DAYS,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    val barDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                    val barColor = if (barDark) {
+                        lerp(MaterialTheme.colorScheme.primary, Color.Black, 0.25f)
+                    } else {
+                        lerp(MaterialTheme.colorScheme.primary, Color.White, 0.25f)
+                    }
+                    LinearProgressIndicator(
+                        progress = { loginStreak.coerceIn(0, SUPREME_LOGIN_DAYS) / SUPREME_LOGIN_DAYS.toFloat() },
+                        modifier = Modifier.fillMaxWidth(0.5f),
+                        color = barColor,
+                        trackColor = MaterialTheme.colorScheme.secondaryContainer
+                    )
+                }
+            }
         }
     }
 }
@@ -292,7 +331,8 @@ fun MineScreen(
     onOpenSettings: () -> Unit = {},
     favoriteCount: Int = 0,
     songCount: Int = 0,
-    bottomPadding: Dp = 168.dp
+    bottomPadding: Dp = 168.dp,
+    topNavMode: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -301,6 +341,7 @@ fun MineScreen(
     var userName by remember { mutableStateOf(Strings.get("mine_user")) }
     var avatarUri by remember { mutableStateOf<Uri?>(null) }
     var userLevel by remember { mutableStateOf(UserProfileRepository.UserLevel.NORMAL) }
+    var loginStreak by remember { mutableStateOf(0) }
     var hasCustomName by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showBenefitsDialog by remember { mutableStateOf(false) }
@@ -310,6 +351,7 @@ fun MineScreen(
         userName = profile.name
         avatarUri = profile.avatarUri
         userLevel = profile.level
+        loginStreak = profile.loginStreak
         hasCustomName = profile.hasCustomName
     }
 
@@ -332,6 +374,7 @@ fun MineScreen(
             .fillMaxWidth()
             .fillMaxHeight()
             .statusBarsPadding()
+            .then(if (topNavMode) Modifier.padding(top = 72.dp) else Modifier)
             .verticalScroll(rememberScrollState())
             .padding(bottom = bottomPadding)
     ) {
@@ -347,6 +390,7 @@ fun MineScreen(
             userName = if (hasCustomName) userName else Strings.get("mine_user"),
             avatarUri = avatarUri,
             userLevel = userLevel,
+            loginStreak = loginStreak,
             scale = cardScale,
             interactionSource = cardInteraction,
             onLevelClick = { showBenefitsDialog = true },
@@ -396,6 +440,7 @@ fun MineScreen(
                     userName = profile.name
                     avatarUri = profile.avatarUri
                     userLevel = profile.level
+                    loginStreak = profile.loginStreak
                     hasCustomName = profile.hasCustomName
                     showEditDialog = false
                 }
